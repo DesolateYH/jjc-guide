@@ -1,0 +1,12 @@
+{
+  "name": "jjc-guide",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "cargo tauri dev",
+    "build": "cargo tauri build",
+    "vite": "vite"
+  },
+  "devDependencies": { "vite": "^6", "typescript": "^5", "@tauri-apps/cli": "^2" }
+}
