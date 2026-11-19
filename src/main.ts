@@ -25,7 +25,7 @@ function cardRoot(): HTMLElement {
     ALL,
     async (own: string, enemies: string[], enemyType: string) => {
       await invoke("set_config", { cfg: { ...cfg, own_combo: own } });
-      current = await invoke("manual_analyze", { enemies, enemy_type: enemyType });
+      current = await invoke("manual_analyze", { enemies, enemyType });
       renderCard(cardRoot(), current);
     }
   );

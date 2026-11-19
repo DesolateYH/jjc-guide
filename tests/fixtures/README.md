@@ -29,9 +29,9 @@ cd src-tauri
 cargo test --test recognition
 ```
 
-`recognizes_enemy_three_from_fixtures` 的回归目标：对 `labels.json` 中所有
-标注槽位，识别准确率 **≥ 90%**。当前仓库里的 `recognition.rs` 只含合成测试；
-补完真实样本后，按计划 Task 8 Step 2 的形式加入基于 `labels.json` 的
-端到端断言，并持续扩充样本直到达标。
+规划中的回归测试 `recognizes_enemy_three_from_fixtures`（尚未实现）目标：对
+`labels.json` 中所有标注槽位，识别准确率 **≥ 90%**。当前仓库里的
+`recognition.rs` 只含合成测试；补完真实样本后，按计划 Task 8 Step 2 的形式
+加入基于 `labels.json` 的端到端断言，并持续扩充样本直到达标。
 
 `docs/benchmark.md` 里的 P95 < 3s 基准也应基于本目录的真实截图在目标机复测。

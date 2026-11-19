@@ -27,14 +27,15 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
     let shot = capture::capture_screen()?;
     let lib = icons::IconLibrary::load(&state.icons_dir);
     let gray = shot.to_luma8();
-    // 敌方头像区域由 config 可扩展；此处用整图匹配做 MVP（模板小，仍很快）。
-    let detected: Vec<(String, f32)> = (0..3)
-        .map(|_| match recognizer::match_slot(&gray, &lib) {
-            Some((_id, name, score)) => (name, score),
-            None => ("未知".into(), 0.0),
-        })
-        .collect();
-    let enemies: Vec<String> = detected.iter().map(|d| d.0.clone()).collect();
+    // MVP 没有敌方头像槽位的几何信息，无法逐槽裁切；这里只在整图上匹配一次，
+    // 取唯一的最佳结果，避免把同一结果重复 3 次显示成「三个相同的敌人」。
+    // 真实的逐槽裁切与三路独立识别是已记录的 MVP 后续项；置信度随 metrics 发出，
+    // 供后续前端做低置信高亮。
+    let detected: Option<(String, String, f32)> = recognizer::match_slot(&gray, &lib);
+    let (enemies, confidence): (Vec<String>, Option<f32>) = match detected {
+        Some((_id, name, score)) => (vec![name], Some(score)),
+        None => (Vec::new(), None),
+    };
     let own = state
         .config
         .lock()
@@ -48,8 +49,11 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
     let card = engine.build(&own, &enemies, "未知");
     app.emit("analysis-result", &card).map_err(|e| e.to_string())?;
     let ms = t0.elapsed().as_millis();
-    app.emit("analysis-metrics", serde_json::json!({"ms": ms, "enemies": enemies}))
-        .ok();
+    app.emit(
+        "analysis-metrics",
+        serde_json::json!({"ms": ms, "enemies": enemies, "confidence": confidence}),
+    )
+    .ok();
     Ok(card)
 }
 
