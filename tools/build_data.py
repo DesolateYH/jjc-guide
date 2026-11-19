@@ -1,11 +1,16 @@
 """把 kb-j3 markdown 离线转成四张 JSON 表。运行时不依赖本脚本。"""
-import json, re, os, sys
+import json, re, os
 
 KB = "/Users/ws.qiu/orca/projects/kb-j3"
 OUT = os.path.join(os.path.dirname(__file__), "..", "data")
 
 COMBO_RE = re.compile(r"^## [一二三]、己方：(.+?)（(.+?)）\s*$")
-SUB_RE = re.compile(r"^###\s+(\d+\.\d+\s+)?(.+?)\s*$")
+# 任意二级标题；非组合的二级标题（概览/速查表/附录等）必须清空解析状态，
+# 否则附录原文会泄漏进上一个组合的小节。
+H2_RE = re.compile(r"^##\s+")
+# 小节标题必须带 N.N 编号，保留全文作为 title（如「1.0 组合画像与共用资源」），
+# 同时不会误匹配附录的「### 1. 某文章」。
+SUB_RE = re.compile(r"^###\s+(\d+\.\d+)\s+(.+?)\s*$")
 # 两种要点格式都要吃：
 #   - **标签**：正文【资料｜S4】（对阵矩阵文件）
 #   - 【资料】正文；或 - 【资料明确说明】正文（组合/附录文件）
@@ -44,11 +49,14 @@ def parse_combos(md: str):
             cur = combos.setdefault(key, {"key": key, "name": m.group(0).split("：",1)[1].strip(), "sections": {}})
             section = None
             continue
+        if H2_RE.match(ln):
+            cur, section = None, None
+            continue
         sm = SUB_RE.match(ln)
         if sm and cur is not None:
             # 保留 KB 原文标题的编号（如「1.0 组合画像与共用资源」），
             # 与 model.rs GuideSection.title 的约定一致。
-            section = ((sm.group(1) or "") + sm.group(2)).strip()
+            section = f"{sm.group(1)} {sm.group(2)}"
             cur["sections"].setdefault(section, [])
             continue
         bold = POINT_BOLD_RE.match(ln)
@@ -65,19 +73,30 @@ def parse_combos(md: str):
     return combos
 
 def parse_matchups(md: str):
+    lines = md.splitlines()
+    src = _parse_source_table(lines)
     out, own, enemy = [], None, None
-    for ln in md.splitlines():
+    for ln in lines:
         m = COMBO_RE.match(ln)
-        if m: own = m.group(1).strip(); continue
+        if m:
+            own, enemy = m.group(1).strip(), None
+            continue
+        if H2_RE.match(ln):
+            own, enemy = None, None
+            continue
         sm = SUB_RE.match(ln)
-        if sm and "vs" in sm.group(2):
-            enemy = re.split(r"[（(]", sm.group(2))[0].replace("vs","").strip()
-            out.append({"own_combo": own, "enemy_type": enemy, "points": []})
+        if sm:
+            head = sm.group(2)
+            if "vs" in head:
+                enemy = re.split(r"[（(]", head)[0].replace("vs","").strip()
+                out.append({"own_combo": own, "enemy_type": enemy, "points": []})
+            else:
+                enemy = None  # 非对阵小节（如「2.0 组合画像」）不得挂到上一条对阵
             continue
         pm = POINT_BOLD_RE.match(ln) or POINT_TAG_RE.match(ln)
         if pm and out and enemy is not None:
             text = f"{pm.group(1)}：{pm.group(2)}" if POINT_BOLD_RE.match(ln) else pm.group(1)
-            out[-1]["points"].append({"text": text, "source": "", "freshness": _freshness(text)})
+            out[-1]["points"].append({"text": text, "source": _source(ln, src), "freshness": _freshness(text)})
     return out
 
 def parse_classes(kb: str):
