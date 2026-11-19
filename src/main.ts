@@ -41,3 +41,7 @@ listen("analysis-result", (e: any) => {
   current = e.payload;
   renderCard(cardRoot(), current);
 });
+
+listen("analysis-metrics", (e: any) =>
+  console.log("analysis ms:", e.payload.ms, e.payload.enemies)
+);

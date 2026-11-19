@@ -23,6 +23,7 @@ pub fn set_config(state: State<'_, AppState>, cfg: Config) {
 
 #[tauri::command]
 pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, String> {
+    let t0 = std::time::Instant::now();
     let shot = capture::capture_screen()?;
     let lib = icons::IconLibrary::load(&state.icons_dir);
     let gray = shot.to_luma8();
@@ -46,6 +47,9 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
     // 成套攻略由 Task 6 的 manual_analyze 用户在 UI 选定 enemy_type 后触发。
     let card = engine.build(&own, &enemies, "未知");
     app.emit("analysis-result", &card).map_err(|e| e.to_string())?;
+    let ms = t0.elapsed().as_millis();
+    app.emit("analysis-metrics", serde_json::json!({"ms": ms, "enemies": enemies}))
+        .ok();
     Ok(card)
 }
 
