@@ -31,6 +31,7 @@ pub fn run() {
             commands::get_config,
             commands::set_config,
             commands::analyze,
+            commands::manual_analyze,
         ])
         .setup(|app| {
             app.global_shortcut().register("Ctrl+Shift+G")?;

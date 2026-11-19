@@ -48,3 +48,22 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
     app.emit("analysis-result", &card).map_err(|e| e.to_string())?;
     Ok(card)
 }
+
+/// 手动校正：用户在悬浮窗里选定己方预设、敌方心法与敌方类型后重建攻略卡。
+/// 传入的 enemy_type 必须与 matchups.json 中的字符串完全一致，否则命中不了成套攻略。
+#[tauri::command]
+pub fn manual_analyze(
+    state: State<'_, AppState>,
+    enemies: Vec<String>,
+    enemy_type: String,
+) -> Result<GuideCard, String> {
+    let own = state
+        .config
+        .lock()
+        .unwrap()
+        .own_combo
+        .clone()
+        .unwrap_or_default();
+    let engine = guide::GuideEngine::load(&state.data_dir);
+    Ok(engine.build(&own, &enemies, &enemy_type))
+}

@@ -1,40 +1,43 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "./overlay.css";
+import { renderCard, renderPicker } from "./ui";
 
-const app = document.getElementById("app")!;
-app.innerHTML = `<div class="panel" id="root">JJC 攻略助手就绪 · 按 Ctrl+Shift+G 识别</div>`;
+const root = document.getElementById("app")!;
+// 同步建立两个容器（选择器在上、攻略卡在下），避免事件在 get_config 返回前触发时
+// #card 还不存在。
+root.innerHTML = `<div id="picker"></div><div id="card"></div>`;
+const ALL = [
+  "天策", "藏剑", "冰心", "蓬莱", "纯阳", "万花", "七秀", "五毒", "明教", "丐帮",
+  "霸刀", "苍云", "唐门", "长歌", "少林", "段氏", "万灵", "无方", "衍天", "刀宗", "药宗",
+];
+let current: any = null;
 
-// Task 5 内联的最小渲染；Task 6 的 ui.ts 会替换成完整版本。
-function renderCard(root: HTMLElement, card: any): void {
-  const tier = card.tier === "成套攻略" ? "✅ 成套攻略" : "⚠️ " + card.tier;
-  const enemies = (card.enemies ?? []).join(" / ");
-  const sections = (card.sections ?? [])
-    .map(
-      (s: any) =>
-        `<details open><summary>${s.title}</summary><ul>${(s.points ?? [])
-          .map(
-            (p: any) =>
-              `<li>${p.text}${
-                p.source ? ` <a href="${p.source}" target="_blank">出处</a>` : ""
-              }${p.freshness ? ` <small>(${p.freshness})</small>` : ""}</li>`
-          )
-          .join("")}</ul></details>`
-    )
-    .join("");
-  root.innerHTML = `<div class="panel"><div class="hdr">${tier} · 己方 ${card.own_combo} · 敌方 ${enemies}</div>${sections}</div>`;
+function cardRoot(): HTMLElement {
+  return document.getElementById("card")!;
 }
 
-function showError(msg: string): void {
-  const root = document.getElementById("root");
-  if (root) root.textContent = "错误：" + msg;
-}
+(async () => {
+  const cfg: any = await invoke("get_config");
+  renderPicker(
+    document.getElementById("picker")!,
+    cfg,
+    ALL,
+    async (own: string, enemies: string[], enemyType: string) => {
+      await invoke("set_config", { cfg: { ...cfg, own_combo: own } });
+      current = await invoke("manual_analyze", { enemies, enemy_type: enemyType });
+      renderCard(cardRoot(), current);
+    }
+  );
+})();
 
-listen("trigger-analyze", () => {
-  invoke("analyze").catch((e) => showError(String(e)));
-});
+listen("trigger-analyze", () =>
+  invoke("analyze").catch((e) => {
+    cardRoot().textContent = "错误：" + e;
+  })
+);
 
 listen("analysis-result", (e: any) => {
-  const root = document.getElementById("root");
-  if (root) renderCard(root, e.payload);
+  current = e.payload;
+  renderCard(cardRoot(), current);
 });

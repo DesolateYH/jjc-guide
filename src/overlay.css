@@ -1,3 +1,49 @@
 html, body { margin: 0; background: transparent; overflow: hidden; }
-#app { font-family: "Microsoft YaHei", sans-serif; }
-.panel { background: rgba(20,22,28,0.9); color: #eee; border-radius: 10px; padding: 12px; }
+#app { font-family: "Microsoft YaHei", sans-serif; user-select: none; }
+
+.panel {
+  background: rgba(18, 20, 26, .88);
+  color: #eaeaea;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  backdrop-filter: blur(4px);
+}
+.hdr { font-weight: 700; color: #ffd479; margin-bottom: 6px; }
+details { margin: 4px 0; }
+summary { cursor: pointer; color: #9fd0ff; }
+ul { margin: 4px 0 8px; padding-left: 18px; }
+li { margin: 2px 0; }
+a { color: #8ecbff; text-decoration: none; }
+small { color: #9aa0aa; }
+
+.picker {
+  background: rgba(18, 20, 26, .88);
+  color: #eee;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 8px;
+  padding: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.picker .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.picker label { min-width: 52px; }
+.picker select {
+  background: #2a2f3a;
+  color: #eee;
+  border: 1px solid #444;
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.picker button {
+  background: #3a6ea5;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  padding: 4px 10px;
+  margin-top: 4px;
+  cursor: pointer;
+}
+.enemy-slot { max-width: 110px; }
