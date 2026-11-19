@@ -2,20 +2,20 @@ use image::RgbaImage;
 
 #[cfg(target_os = "windows")]
 pub fn capture_screen() -> Result<RgbaImage, String> {
-    use windows::Win32::Foundation::HWND;
     use windows::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
-        GetDIBits, GetSystemMetrics, ReleaseDC, SelectObject, BI_RGB, DIB_RGB_COLORS, SRCCOPY,
-        SM_CXSCREEN, SM_CYSCREEN, BITMAPINFO, BITMAPINFOHEADER,
+        GetDIBits, ReleaseDC, SelectObject, BI_RGB, DIB_RGB_COLORS, SRCCOPY, BITMAPINFO,
+        BITMAPINFOHEADER,
     };
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
     unsafe {
         let w = GetSystemMetrics(SM_CXSCREEN);
         let h = GetSystemMetrics(SM_CYSCREEN);
-        let hdc = GetDC(HWND(std::ptr::null_mut()));
-        let mdc = CreateCompatibleDC(hdc);
+        let hdc = GetDC(None);
+        let mdc = CreateCompatibleDC(Some(hdc));
         let bmp = CreateCompatibleBitmap(hdc, w, h);
-        let old = SelectObject(mdc, bmp);
-        BitBlt(mdc, 0, 0, w, h, hdc, 0, 0, SRCCOPY);
+        let old = SelectObject(mdc, bmp.into());
+        let _ = BitBlt(mdc, 0, 0, w, h, Some(hdc), 0, 0, SRCCOPY);
         let mut bi = BITMAPINFO::default();
         bi.bmiHeader = BITMAPINFOHEADER {
             biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -32,14 +32,14 @@ pub fn capture_screen() -> Result<RgbaImage, String> {
             bmp,
             0,
             h as u32,
-            buf.as_mut_ptr() as *mut _,
+            Some(buf.as_mut_ptr() as *mut std::ffi::c_void),
             &mut bi,
             DIB_RGB_COLORS,
         );
         SelectObject(mdc, old);
-        DeleteObject(bmp);
+        DeleteObject(bmp.into());
         DeleteDC(mdc);
-        ReleaseDC(HWND(std::ptr::null_mut()), hdc);
+        ReleaseDC(None, hdc);
         // GDI 返回 BGRA，调换 R/B 通道得到 RGBA。
         for px in buf.chunks_exact_mut(4) {
             px.swap(0, 2);
