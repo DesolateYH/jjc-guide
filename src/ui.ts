@@ -1,6 +1,7 @@
 // 悬浮窗 UI：预设选择器（手动校正宿主）+ 攻略卡渲染。
 // 数据来自本地可信的 kb-j3 内容，MVP 阶段用 innerHTML 拼接；外部链接加了
 // rel="noopener noreferrer"。识别置信度来自后端 analysis-metrics 事件。
+import quickrefData from "../data/quickref.json";
 
 // 与 data/matchups.json 中 enemy_type 的取值完全一致 —— 成套攻略要求精确匹配。
 const ENEMY_TYPES = ["双近战菜刀", "远程法刀 / 封内队", "带奶控杀队", "内战"];
@@ -14,6 +15,74 @@ const CLASS_ICONS_URL = "/icons/class-icons.json";
 const UNKNOWN_ICON = "/icons/unknown.png";
 
 type ConfidenceItem = { name: string; score: number | null };
+
+type QuickSkill = {
+  name: string;
+  cd: string;
+  icon: string | null;
+  tags: string[];
+  text: string;
+};
+
+type QuickRef = {
+  name: string;
+  role: string;
+  catch: string;
+  burst: string;
+  defense: string;
+  skills: QuickSkill[];
+};
+
+const QUICKREF = quickrefData as Record<string, QuickRef>;
+
+function shortText(text: string, max = 62): string {
+  const first = (text ?? "").split(/[；。]/)[0].trim();
+  return first.length > max ? first.slice(0, max - 1) + "…" : first;
+}
+
+function skillChips(ref: QuickRef, tag: "catch" | "burst" | "defense"): string {
+  const seen = new Set<string>();
+  const skills = ref.skills
+    .filter((s) => s.icon && s.tags.includes(tag))
+    .filter((s) => {
+      if (seen.has(s.name)) return false;
+      seen.add(s.name);
+      return true;
+    })
+    .slice(0, 3);
+  if (skills.length === 0) return "";
+  return `<span class="skill-chips">${skills
+    .map(
+      (s) =>
+        `<span class="skill-chip tag-${tag}" title="${escapeHtml(s.name)} ${escapeHtml(
+          s.cd
+        )}"><img src="${escapeHtml(s.icon!)}" alt="${escapeHtml(
+          s.name
+        )}" loading="lazy" /><span class="skill-cd">${escapeHtml(s.cd || "CD?")}</span></span>`
+    )
+    .join("")}</span>`;
+}
+
+function quickRefCard(name: string): string {
+  const ref = QUICKREF[name];
+  if (!ref) {
+    return `<div class="qr qr-empty"><div class="qr-empty-text">${escapeHtml(
+      name
+    )}：暂无简表，展开完整攻略查看。</div></div>`;
+  }
+  const line = (label: string, text: string, tag: "catch" | "burst" | "defense") =>
+    `<div class="qr-line"><span class="qr-label qr-${tag}">${label}</span><span class="qr-text">${escapeHtml(
+      shortText(text, 66)
+    )}</span>${skillChips(ref, tag)}</div>`;
+  return `<div class="qr">
+    <div class="qr-head"><span class="qr-name">${escapeHtml(name)}</span><span class="qr-role">${escapeHtml(
+    ref.role
+  )}</span></div>
+    ${line("抓点", ref.catch, "catch")}
+    ${line("爆发", ref.burst, "burst")}
+    ${line("减伤", ref.defense, "defense")}
+  </div>`;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -182,8 +251,9 @@ export function renderPicker(
   const bar = document.createElement("div");
   bar.className = "picker";
   bar.innerHTML = `<div class="row"><label for="own">己方</label><select id="own">${ownOpts}</select></div>
-    <div class="row"><label for="etype">敌方类型</label><select id="etype">${typeOpts}</select></div>
+    <div class="row"><label for="etype">阵容类型</label><select id="etype">${typeOpts}</select></div>
     <div class="row"><label>敌方心法</label><div class="slots">${slots}</div></div>
+    <div class="picker-note">心法 = 三名具体职业；类型 = 自动归纳的阵容套路。上方识别后会自动判定，这里只用于纠正。</div>
     <div class="picker-foot"><button id="apply" type="button">应用</button><span id="picker-hint" class="hint" role="status" aria-live="polite" hidden></span></div>`;
   root.appendChild(bar);
 
@@ -222,18 +292,24 @@ export function renderPicker(
 
 export function renderCard(root: HTMLElement, card: any, metrics?: unknown): void {
   const tier = card.tier === "成套攻略" ? "✅ 成套攻略" : "⚠️ " + card.tier;
+  const enemyType =
+    typeof card.enemy_type === "string" && card.enemy_type ? card.enemy_type : UNKNOWN;
   const meta: string[] = [];
   if (typeof card.own_combo === "string" && card.own_combo) {
     meta.push(`己方 ${escapeHtml(card.own_combo)}`);
   }
-  // 敌方心法已由上方三格面板展示，这里不再重复；默认的「未知」类型也省略。
-  if (typeof card.enemy_type === "string" && card.enemy_type && card.enemy_type !== UNKNOWN) {
-    meta.push(escapeHtml(card.enemy_type));
-  }
+  meta.push(
+    enemyType === UNKNOWN
+      ? `类型 <b>未知</b>`
+      : `自动判定 <b>${escapeHtml(enemyType)}</b>`
+  );
+
+  const enemies = enemyChips(card, metrics);
+  const quickCards = enemies.map(({ name }) => quickRefCard(name)).join("");
   const sections = (card.sections ?? [])
     .map(
       (s: any) =>
-        `<details open><summary>${s.title}</summary><ul>${(s.points ?? [])
+        `<details><summary>${s.title}</summary><ul>${(s.points ?? [])
           .map(
             (p: any) =>
               `<li>${p.text}${
@@ -245,11 +321,29 @@ export function renderCard(root: HTMLElement, card: any, metrics?: unknown): voi
           .join("")}</ul></details>`
     )
     .join("");
+  const longGuide =
+    sections.length > 0
+      ? `<button id="toggle-guide" class="guide-toggle" type="button" aria-expanded="false">展开完整攻略</button>
+         <div class="long-guide" hidden>${sections}</div>`
+      : "";
+
   root.innerHTML = `<div class="panel"><div class="hdr"><span class="hdr-tier">${escapeHtml(
     tier
   )}</span>${
     meta.length > 0 ? `<span class="hdr-meta">${meta.join(" · ")}</span>` : ""
-  }</div>${teamPanel(card, metrics)}<div class="sections">${sections}</div></div>`;
+  }</div>${teamPanel(card, metrics)}<div class="quickref"><div class="quickref-title">快速应对</div>${quickCards}</div>${longGuide}</div>`;
+
+  // 长攻略默认折叠，只通过按钮打开；避免默认一屏塞满 KB 全文。
+  const toggle = root.querySelector<HTMLButtonElement>("#toggle-guide");
+  const long = root.querySelector<HTMLElement>(".long-guide");
+  if (toggle && long) {
+    toggle.addEventListener("click", () => {
+      const open = long.hidden;
+      long.hidden = !open;
+      toggle.textContent = open ? "收起完整攻略" : "展开完整攻略";
+      toggle.setAttribute("aria-expanded", String(open));
+    });
+  }
 
   // 清单映射到的文件缺失时回退到占位图，避免出现破图。
   root.querySelectorAll<HTMLImageElement>(".team-icon").forEach((img) => {
@@ -259,6 +353,13 @@ export function renderCard(root: HTMLElement, card: any, metrics?: unknown): voi
       img.classList.add("is-unknown");
       img.alt = "未知心法图标";
       img.src = UNKNOWN_ICON;
+    });
+  });
+  root.querySelectorAll<HTMLImageElement>(".skill-chip img").forEach((img) => {
+    img.addEventListener("error", () => {
+      if (img.dataset.fallbackApplied === "1") return;
+      img.dataset.fallbackApplied = "1";
+      img.style.visibility = "hidden";
     });
   });
 }
