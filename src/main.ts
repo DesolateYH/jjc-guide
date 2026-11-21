@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./overlay.css";
 import { renderCard, renderPicker, whenClassIconsReady } from "./ui";
 
@@ -9,7 +10,10 @@ const root = document.getElementById("app")!;
 root.innerHTML = `<div class="overlay">
   <div class="dragbar" data-tauri-drag-region>
     <span class="dragbar-title" data-tauri-drag-region>JJC 攻略助手</span>
-    <button id="collapse" class="collapse-btn" type="button" title="折叠" aria-label="折叠面板" aria-expanded="true">−</button>
+    <div class="dragbar-actions">
+      <button id="collapse" class="collapse-btn" type="button" title="折叠" aria-label="折叠面板" aria-expanded="true">−</button>
+      <button id="close" class="collapse-btn close-btn" type="button" title="关闭" aria-label="关闭攻略助手">×</button>
+    </div>
   </div>
   <div class="overlay-body" id="overlay-body">
     <div id="picker"></div>
@@ -54,6 +58,14 @@ void whenClassIconsReady().then(renderCurrent);
     btn.title = collapsed ? "展开" : "折叠";
     btn.setAttribute("aria-label", collapsed ? "展开面板" : "折叠面板");
     btn.setAttribute("aria-expanded", String(!collapsed));
+  });
+
+  const closeBtn = root.querySelector<HTMLButtonElement>("#close");
+  closeBtn?.addEventListener("mousedown", (e) => e.stopPropagation());
+  closeBtn?.addEventListener("click", () => {
+    void getCurrentWindow().close().catch((err) => {
+      console.error("close window failed", err);
+    });
   });
 })();
 

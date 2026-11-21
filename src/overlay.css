@@ -40,6 +40,9 @@ html, body { margin: 0; background: transparent; overflow: hidden; }
   cursor: pointer;
 }
 .collapse-btn:hover { background: rgba(255, 255, 255, .12); }
+.dragbar-actions { display: flex; align-items: center; gap: 3px; }
+.close-btn { font-size: 16px; }
+.close-btn:hover { background: rgba(255, 90, 70, .22); color: #ff9e64; }
 .overlay.collapsed .overlay-body { display: none; }
 .overlay.collapsed .dragbar { margin-bottom: 0; }
 
