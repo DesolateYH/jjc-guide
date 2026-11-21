@@ -1,4 +1,5 @@
 pub mod capture;
+pub mod classify;
 pub mod commands;
 pub mod config;
 pub mod guide;
@@ -6,9 +7,69 @@ pub mod icons;
 pub mod model;
 pub mod recognizer;
 
+use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+/// 解析运行时 data 目录，避免依赖进程 CWD：
+/// 1. `JJC_DATA_DIR` 环境变量（显式覆盖，便于调试或自定义数据包）；
+/// 2. 开发期：仓库内的 `data/`（依次尝试 CARGO_MANIFEST_DIR/../data、./data、../data）；
+/// 3. 安装后：`resource_dir()/data`（由 tauri.conf.json 的 bundle.resources 打包）。
+///
+/// 找不到时仍返回最可能的候选路径并打印警告，让命令层给出可读错误，而不是在启动时 panic。
+fn resolve_data_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> PathBuf {
+    // 1. 环境变量显式覆盖优先。
+    if let Some(override_dir) = std::env::var_os("JJC_DATA_DIR") {
+        let override_dir = PathBuf::from(override_dir);
+        if !override_dir.as_os_str().is_empty() {
+            if !override_dir.is_dir() {
+                eprintln!(
+                    "[jjc-guide] 警告：JJC_DATA_DIR={} 不是有效目录，仍按该路径加载；数据相关命令会返回错误。",
+                    override_dir.display()
+                );
+            }
+            return override_dir;
+        }
+    }
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+
+    // 2. 开发期优先使用仓库内的 data/。
+    if tauri::is_dev() {
+        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        if let Some(project_root) = manifest_dir.parent() {
+            candidates.push(project_root.join("data"));
+        }
+        candidates.push(PathBuf::from("data"));
+        candidates.push(PathBuf::from("../data"));
+    }
+
+    // 3. 安装后从应用资源目录读取；开发期也作为兜底候选。
+    match app.path().resource_dir() {
+        Ok(resource_dir) => candidates.push(resource_dir.join("data")),
+        Err(err) => eprintln!("[jjc-guide] 警告：无法解析资源目录：{err}"),
+    }
+
+    if let Some(found) = candidates.iter().find(|dir| dir.is_dir()) {
+        return found.clone();
+    }
+
+    let tried = candidates
+        .iter()
+        .map(|dir| dir.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let fallback = candidates
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| PathBuf::from("data"));
+    eprintln!(
+        "[jjc-guide] 警告：未找到 data 目录（已尝试：{tried}），回退到 {}。请确认安装包包含 data/，或设置 JJC_DATA_DIR 指向数据目录。",
+        fallback.display()
+    );
+    fallback
+}
 
 pub fn run() {
     tauri::Builder::default()
@@ -22,11 +83,6 @@ pub fn run() {
                 })
                 .build(),
         )
-        .manage(commands::AppState {
-            config: Mutex::new(config::Config::load()),
-            icons_dir: "data/icons".into(),
-            data_dir: "data".into(),
-        })
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
             commands::set_config,
@@ -34,6 +90,13 @@ pub fn run() {
             commands::manual_analyze,
         ])
         .setup(|app| {
+            let data_dir = resolve_data_dir(app.handle());
+            let icons_dir = data_dir.join("icons");
+            app.manage(commands::AppState {
+                config: Mutex::new(config::Config::load()),
+                icons_dir: icons_dir.to_string_lossy().into_owned(),
+                data_dir: data_dir.to_string_lossy().into_owned(),
+            });
             app.global_shortcut().register("Ctrl+Shift+G")?;
             Ok(())
         })

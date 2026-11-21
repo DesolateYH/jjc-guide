@@ -1,8 +1,9 @@
 """把 kb-j3 markdown 离线转成四张 JSON 表。运行时不依赖本脚本。"""
-import json, re, os
+import argparse, json, re, os, sys
 
-KB = "/Users/ws.qiu/orca/projects/kb-j3"
-OUT = os.path.join(os.path.dirname(__file__), "..", "data")
+KB_ENV = "KB_J3"
+DEFAULT_KB = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "kb-j3"))
+OUT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data"))
 
 COMBO_RE = re.compile(r"^## [一二三]、己方：(.+?)（(.+?)）\s*$")
 # 任意二级标题；非组合的二级标题（概览/速查表/附录等）必须清空解析状态，
@@ -18,6 +19,37 @@ POINT_BOLD_RE = re.compile(r"^-\s+\*\*(.+?)\*\*[：:]\s*(.+?)\s*$")
 POINT_TAG_RE = re.compile(r"^-\s+【(?:资料明确说明|资料|推断)】\s*(.+?)\s*$")
 SRC_RE = re.compile(r"【(?:资料|资料明确说明)[｜|]([S]\d+)】|\[(S\d+)\]")
 
+CLASS_DIRS = ("02-近战职业", "03-远程职业", "04-治疗职业")
+# 顺序即优先级：同时含「抓点」和「爆发」的标题（如「关键抓点（控制链与爆发窗口）」）归抓点。
+CLASS_BUCKETS = (
+    ("grab_signals", ("抓点", "信号", "破绽", "机会", "打断", "进攻窗口")),
+    ("burst", ("爆发", "伤害", "击杀", "斩杀")),
+    ("countered_by", ("克制", "被克", "应对", "拆火", "防守", "生存", "减伤", "驱散", "被抓", "自保")),
+    ("talents", ("奇穴", "天赋", "加点", "配置", "秘籍")),
+)
+CLASS_HEADING_RE = re.compile(r"^(#{2,3})\s+(.+?)\s*$")
+# 职业文件既有 `- **标签**：正文`，也有大量裸列表项和行尾【来源Sx】。
+CLASS_BULLET_RE = re.compile(r"^\s*-\s+(.+?)\s*$")
+CLASS_BOLD_RE = re.compile(r"^\s*-\s+\*\*(.+?)\*\*[：:]\s*(.+?)\s*$")
+CLASS_TAG_RE = re.compile(r"^\s*-\s+【(?:资料明确说明|资料|推断|来源)】\s*(.+?)\s*$")
+SOURCE_MARK_RE = re.compile(r"【来源\s*(S\d+)[^】]*】")
+INLINE_SOURCE_RE = re.compile(
+    r"来源\s*(?:（[^）]*）|\([^)]*\))?\s*[：:]\s*(https?://[^\s，。；、）)]+)"
+)
+URL_RE = re.compile(r"https?://[^\s，。；、）)]+")
+
+def resolve_kb(cli_kb=None):
+    """CLI --kb 优先，其次 KB_J3，最后默认到仓库同级的 projects/kb-j3。"""
+    raw = cli_kb or os.environ.get(KB_ENV) or DEFAULT_KB
+    return os.path.abspath(os.path.expanduser(os.path.expandvars(raw)))
+
+def _require_kb(kb):
+    if not os.path.isdir(kb):
+        raise FileNotFoundError(
+            f"找不到 kb-j3 知识库根目录：{kb}\n"
+            f"请设置环境变量 {KB_ENV}=<kb-j3 路径>，或使用 --kb <kb-j3 路径>。"
+        )
+
 def _freshness(text: str) -> str:
     if "苍生" in text and ("本赛季" in text or "当前" in text):
         return "苍生赛季"
@@ -31,11 +63,22 @@ def _source(text: str, src_table: dict) -> str:
     return src_table.get(sid, "")
 
 def _parse_source_table(lines):
+    """解析来源表；兼容「URL 在第二列」和「URL 在第三列」两种表头。"""
     table = {}
     for ln in lines:
-        m = re.match(r"^\|\s*(S\d+)\s*\|.*?\|\s*(https?://\S+?)\s*\|", ln)
-        if m:
-            table[m.group(1)] = m.group(2)
+        if not ln.lstrip().startswith("|"):
+            continue
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if not cells:
+            continue
+        sid = cells[0]
+        if not re.match(r"^S\d+$", sid):
+            continue
+        for cell in cells[1:]:
+            m = re.search(r"https?://\S+", cell)
+            if m:
+                table[sid] = m.group(0).rstrip("，。；、）)")
+                break
     return table
 
 def parse_combos(md: str):
@@ -99,26 +142,142 @@ def parse_matchups(md: str):
             out[-1]["points"].append({"text": text, "source": _source(ln, src), "freshness": _freshness(text)})
     return out
 
+def _class_source(text: str, src_table: dict) -> str:
+    """职业文件来源优先级：行内【来源Sx】→ 行内「来源：URL」→ 任意 URL。"""
+    m = SOURCE_MARK_RE.search(text)
+    if m:
+        url = src_table.get(m.group(1), "")
+        if url:
+            return url
+    # 兼容旧的【资料｜S5】/ [S5] 标记。
+    m = SRC_RE.search(text)
+    if m:
+        url = src_table.get(m.group(1) or m.group(2), "")
+        if url:
+            return url
+    m = INLINE_SOURCE_RE.search(text)
+    if m:
+        return m.group(1).rstrip("，。；、）)")
+    m = URL_RE.search(text)
+    return m.group(0).rstrip("，。；、）)") if m else ""
+
+
+def _clean_class_text(text: str) -> str:
+    """去掉行尾来源标记/链接，避免展示文本里重复出现 URL。"""
+    text = SOURCE_MARK_RE.sub("", text)
+    text = INLINE_SOURCE_RE.sub("", text)
+    text = re.sub(r"【(?:资料明确说明|资料|推断|来源)】", "", text)
+    return text.strip(" \t\r\n-—")
+
+
+def _bucket_for_heading(title: str):
+    for bucket, keywords in CLASS_BUCKETS:
+        if any(k in title for k in keywords):
+            return bucket
+    return None
+
+def _parse_class_md(md: str):
+    """返回 ({bucket: [Point...]}, 被跳过的未分类要点数)。"""
+    lines = md.splitlines()
+    src = _parse_source_table(lines)
+    points = {bucket: [] for bucket, _ in CLASS_BUCKETS}
+    h2_bucket = h3_bucket = None
+    in_appendix = False
+    skipped = 0
+    for ln in lines:
+        hm = CLASS_HEADING_RE.match(ln)
+        if hm:
+            level = len(hm.group(1))
+            title = hm.group(2).strip()
+            if level == 2:
+                # 附录的 H3 标题常含「爆发/奇穴」等关键词，整段排除以免泄漏。
+                in_appendix = title.startswith("附录")
+                h2_bucket = None if in_appendix else _bucket_for_heading(title)
+                h3_bucket = None
+            elif in_appendix:
+                h3_bucket = None
+            else:
+                # H3 未命中关键词时保留 H2 的分类（如「奇穴」下的具体流派小节）。
+                h3_bucket = _bucket_for_heading(title)
+            continue
+
+        bullet = CLASS_BULLET_RE.match(ln)
+        if not bullet:
+            continue
+        bucket = h3_bucket or h2_bucket
+        if bucket is None:
+            skipped += 1
+            continue
+        bold = CLASS_BOLD_RE.match(ln)
+        tag = CLASS_TAG_RE.match(ln)
+        if bold:
+            text = f"{bold.group(1)}：{bold.group(2)}"
+            freshness = _freshness(bold.group(2))
+        elif tag:
+            text = tag.group(1)
+            freshness = _freshness(tag.group(1))
+        else:
+            text = bullet.group(1)
+            freshness = _freshness(text)
+        text = _clean_class_text(text)
+        if not text:
+            continue
+        points[bucket].append({"text": text, "source": _class_source(ln, src), "freshness": freshness})
+    return points, skipped
+
 def parse_classes(kb: str):
     classes = {}
-    for rel in ("02-近战职业", "03-远程职业", "04-治疗职业"):
+    skipped_total = 0
+    for rel in CLASS_DIRS:
         d = os.path.join(kb, rel)
-        for fn in os.listdir(d):
-            if not fn.endswith(".md") or fn.startswith("00-"):
-                continue
-            name = fn[:-3]
-            classes.setdefault(name, {"name": name, "grab_signals": [], "burst": [], "countered_by": [], "talents": []})
+        if not os.path.isdir(d):
+            raise FileNotFoundError(
+                f"缺少职业目录：{d}\n"
+                f"请确认 {KB_ENV} 或 --kb 指向 kb-j3 根目录；"
+                f"根目录下应包含：{'、'.join(CLASS_DIRS)}。"
+            )
+        for root, dirs, files in os.walk(d):
+            dirs.sort()
+            for fn in sorted(files):
+                if not fn.lower().endswith(".md") or fn.startswith("00-"):
+                    continue
+                name = os.path.splitext(fn)[0]
+                with open(os.path.join(root, fn), encoding="utf-8") as f:
+                    md = f.read()
+                points, skipped = _parse_class_md(md)
+                skipped_total += skipped
+                obj = classes.setdefault(name, {"name": name, "grab_signals": [], "burst": [], "countered_by": [], "talents": []})
+                for bucket, pts in points.items():
+                    obj[bucket].extend(pts)
+    if skipped_total:
+        print(f"classes: skipped {skipped_total} point(s) under unrecognized/appendix headings")
     return classes
 
 def _read(kb, rel):
-    with open(os.path.join(kb, rel), encoding="utf-8") as f: return f.read()
+    path = os.path.join(kb, rel)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        raise FileNotFoundError(f"缺少 KB 文件：{path}") from None
 
-def main():
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="把 kb-j3 markdown 离线转成 data/*.json")
+    ap.add_argument("--kb", metavar="PATH", help=f"kb-j3 根目录（覆盖环境变量 {KB_ENV}）")
+    args = ap.parse_args(argv)
+    kb = resolve_kb(args.kb)
+    try:
+        _require_kb(kb)
+        match_md = _read(kb, "06-组合打法/04-对阵各阵容应对.md")
+        combos = parse_combos(match_md)
+        matchups = parse_matchups(match_md)
+        classes = parse_classes(kb)
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        print(f"hint: 设置环境变量 {KB_ENV} 或传入 --kb <path>；默认路径：{DEFAULT_KB}", file=sys.stderr)
+        return 2
+
     os.makedirs(OUT, exist_ok=True)
-    match_md = _read(KB, "06-组合打法/04-对阵各阵容应对.md")
-    combos = parse_combos(match_md)
-    matchups = parse_matchups(match_md)
-    classes = parse_classes(KB)
     generic = {
         "control_tiers": ["锁足/定身 < 晕眩 < 眩晕 < 击倒；击倒是最高级控制，无法被低级覆盖，也无法被第三方解控解除"],
         "heal_reduction_rules": ["同一目标同一时间同种减疗只存一种，取高值；普通/额外减疗异类可共存（本赛季规则）"],
@@ -127,7 +286,12 @@ def main():
     for name, obj in [("combos", combos), ("classes", classes), ("matchups", matchups), ("generic", generic)]:
         with open(os.path.join(OUT, f"{name}.json"), "w", encoding="utf-8") as f:
             json.dump(obj, f, ensure_ascii=False, indent=2)
+    non_empty = sum(1 for c in classes.values() if any(c[b] for b, _ in CLASS_BUCKETS))
     print(f"wrote 4 tables: combos={len(combos)} classes={len(classes)} matchups={len(matchups)}")
+    print(f"classes with non-empty content: {non_empty}/{len(classes)}")
+    if non_empty == 0:
+        print("warning: all class point arrays are empty; check KB headings and point formats", file=sys.stderr)
+    return 0
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

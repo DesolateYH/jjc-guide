@@ -1,49 +1,235 @@
 // 悬浮窗 UI：预设选择器（手动校正宿主）+ 攻略卡渲染。
 // 数据来自本地可信的 kb-j3 内容，MVP 阶段用 innerHTML 拼接；外部链接加了
-// rel="noopener noreferrer"。
+// rel="noopener noreferrer"。识别置信度来自后端 analysis-metrics 事件。
 
 // 与 data/matchups.json 中 enemy_type 的取值完全一致 —— 成套攻略要求精确匹配。
 const ENEMY_TYPES = ["双近战菜刀", "远程法刀 / 封内队", "带奶控杀队", "内战"];
+
+// 与 data/combos.json 的 key 一致。
+const OWN_COMBOS = ["策藏", "冰蓬", "策蓬"];
+
+const UNKNOWN = "未知";
+
+const CLASS_ICONS_URL = "/icons/class-icons.json";
+const UNKNOWN_ICON = "/icons/unknown.png";
+
+type ConfidenceItem = { name: string; score: number | null };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+// 心法图标清单只在模块加载时请求一次；失败时整块面板退化为纯文字，不影响卡片。
+const classIcons = new Map<string, string>();
+let iconsAvailable = false;
+let iconsLoaded: Promise<void> = Promise.resolve();
+
+async function loadClassIcons(): Promise<void> {
+  try {
+    const res = await fetch(CLASS_ICONS_URL);
+    if (!res.ok) return;
+    const data: unknown = await res.json();
+    if (!isRecord(data) || Array.isArray(data)) return;
+    for (const [name, path] of Object.entries(data)) {
+      if (typeof path === "string" && path.trim().length > 0) {
+        classIcons.set(name, path.trim());
+      }
+    }
+    iconsAvailable = true;
+  } catch {
+    // public/icons 缺失或 JSON 损坏：保留空 Map，卡片只用文字。
+  }
+}
+
+iconsLoaded = loadClassIcons();
+
+// 图标比首张卡片晚到时，调用方可以等这个 Promise 再补一次渲染。
+export function whenClassIconsReady(): Promise<void> {
+  return iconsLoaded;
+}
+
+// 清单请求失败时返回 null（只显示文字）；已加载但缺少某个心法时用占位图。
+function iconFor(name: string): { src: string; known: boolean } | null {
+  if (!iconsAvailable) return null;
+  const mapped = name === UNKNOWN ? undefined : classIcons.get(name);
+  return mapped ? { src: mapped, known: true } : { src: UNKNOWN_ICON, known: false };
+}
+
+const HTML_ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch] ?? ch);
+}
+
+// 0 / 非法值表示这一槽没有有效分数，显示「未知」，不要伪造成 0%。
+function readScore(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function confidenceItems(metrics: unknown): ConfidenceItem[] {
+  if (!isRecord(metrics)) return [];
+
+  const enemies = Array.isArray(metrics.enemies)
+    ? metrics.enemies.map((n) => (typeof n === "string" ? n : "")).filter((n) => n.length > 0)
+    : [];
+  const slots = Array.isArray(metrics.slots) ? metrics.slots : [];
+
+  // 新契约：slots 与 enemies 逐槽对应；优先按 name 匹配，找不到再按索引。
+  if (slots.length > 0) {
+    const names =
+      enemies.length > 0
+        ? enemies
+        : slots
+            .map((raw) => (isRecord(raw) && typeof raw.name === "string" ? raw.name : ""))
+            .filter((name) => name.length > 0);
+    const items = names.map((name, i) => {
+      // 槽位数与敌人数一致时优先按索引，避免重复心法（或两个“未知”）都拿到同一槽分数。
+      const byName = slots.find((raw) => isRecord(raw) && raw.name === name);
+      const raw = slots.length === names.length ? slots[i] : byName ?? slots[i];
+      if (!isRecord(raw) || raw.matched === false) return { name, score: null };
+      return { name, score: readScore(raw.score) };
+    });
+    if (items.length > 0) return items;
+  }
+
+  // 兼容只有 confidences 的契约（与 enemies 同索引）。
+  const confidences = Array.isArray(metrics.confidences) ? metrics.confidences : [];
+  if (enemies.length > 0 && confidences.length > 0) {
+    return enemies.map((name, i) => ({ name, score: readScore(confidences[i]) }));
+  }
+
+  // 旧契约：单个 confidence，仅在只有一个敌人时才能安全配对。
+  if (enemies.length === 1 && typeof metrics.confidence === "number") {
+    return [{ name: enemies[0], score: readScore(metrics.confidence) }];
+  }
+
+  return [];
+}
+
+function enemyChips(card: any, metrics: unknown): ConfidenceItem[] {
+  const rawEnemies = Array.isArray(card?.enemies) ? card.enemies : [];
+  // metrics 的 slots / confidences 与 analysis-result 的 enemies 逐槽对应，按索引取分数。
+  const items = confidenceItems(metrics);
+  return [0, 1, 2].map((i) => {
+    const value = rawEnemies[i];
+    const name = typeof value === "string" && value.trim().length > 0 ? value : UNKNOWN;
+    return { name, score: items[i]?.score ?? null };
+  });
+}
+
+function teamPanel(card: any, metrics: unknown): string {
+  const skipped =
+    isRecord(metrics) && metrics.recognition_skipped === true
+      ? `<div class="team-note">当前分辨率未配置槽位，已跳过识别；请先标定敌方队伍面板。</div>`
+      : "";
+  const chips = enemyChips(card, metrics)
+    .map(({ name, score }) => {
+      const pct = score === null ? UNKNOWN : `${Math.round(Math.min(score, 1) * 100)}%`;
+      const state = score === null ? "unknown" : score < 0.75 ? "low" : "ok";
+      const icon = iconFor(name);
+      const img = icon
+        ? `<div class="team-icon-frame"><img class="team-icon${
+            icon.known ? "" : " is-unknown"
+          }" src="${escapeHtml(icon.src)}" alt="${escapeHtml(
+            `${name}心法图标`
+          )}" width="36" height="36" draggable="false" /></div>`
+        : "";
+      return `<div class="team-slot ${state}" role="listitem" aria-label="${escapeHtml(
+        `${name}，置信度${pct}`
+      )}">${img}<span class="team-name">${escapeHtml(
+        name
+      )}</span><span class="team-conf">${pct}</span></div>`;
+    })
+    .join("");
+  return `<div class="team" role="list" aria-label="敌方队伍">${chips}</div>${skipped}`;
+}
 
 export function renderPicker(
   root: HTMLElement,
   cfg: any,
   all: string[],
-  onChange: (own: string, enemies: string[], enemyType: string) => void
+  onChange: (own: string, enemies: string[], enemyType: string) => void | Promise<void>
 ): void {
-  const opts = ["策藏", "冰蓬", "策蓬"]
-    .map((c) => `<option ${c === cfg.own_combo ? "selected" : ""}>${c}</option>`)
+  const ownValue: string =
+    typeof cfg?.own_combo === "string" && OWN_COMBOS.includes(cfg.own_combo) ? cfg.own_combo : "";
+  const ownOpts = [
+    `<option value=""${ownValue ? "" : " selected"}>请选择</option>`,
+    ...OWN_COMBOS.map(
+      (c) => `<option value="${c}"${c === ownValue ? " selected" : ""}>${c}</option>`
+    ),
+  ].join("");
+  // 未知 放首位并默认选中：用户不选类型时走通用拼装。
+  const typeOpts = [UNKNOWN, ...ENEMY_TYPES]
+    .map((t, i) => `<option value="${t}"${i === 0 ? " selected" : ""}>${t}</option>`)
     .join("");
   const slots = [0, 1, 2]
     .map(
       (i) =>
-        `<select class="enemy-slot" data-i="${i}"><option value="">未知</option>${all
-          .map((x) => `<option>${x}</option>`)
+        `<select class="enemy-slot" data-i="${i}" aria-label="敌方心法 ${
+          i + 1
+        }"><option value="">未知</option>${all
+          .map((x) => `<option value="${x}">${x}</option>`)
           .join("")}</select>`
     )
     .join("");
-  const types = ENEMY_TYPES.map((t) => `<option>${t}</option>`).join("");
 
   const bar = document.createElement("div");
   bar.className = "picker";
-  bar.innerHTML = `<div class="row"><label>己方</label><select id="own">${opts}</select></div>
-    <div class="row"><label>敌方类型</label><select id="etype">${types}</select></div>
-    <div class="row"><label>敌方心法</label>${slots}</div>
-    <button id="apply">应用</button>`;
+  bar.innerHTML = `<div class="row"><label for="own">己方</label><select id="own">${ownOpts}</select></div>
+    <div class="row"><label for="etype">敌方类型</label><select id="etype">${typeOpts}</select></div>
+    <div class="row"><label>敌方心法</label><div class="slots">${slots}</div></div>
+    <div class="picker-foot"><button id="apply" type="button">应用</button><span id="picker-hint" class="hint" role="status" aria-live="polite" hidden></span></div>`;
   root.appendChild(bar);
 
-  bar.querySelector("#apply")!.addEventListener("click", () => {
-    const own = (bar.querySelector("#own") as HTMLSelectElement).value;
-    const enemyType = (bar.querySelector("#etype") as HTMLSelectElement).value;
+  const hint = bar.querySelector<HTMLSpanElement>("#picker-hint")!;
+  const clearHint = (): void => {
+    hint.textContent = "";
+    hint.hidden = true;
+  };
+  const showHint = (message: string): void => {
+    hint.textContent = message;
+    hint.hidden = false;
+  };
+
+  bar.addEventListener("change", clearHint);
+
+  bar.querySelector<HTMLButtonElement>("#apply")!.addEventListener("click", () => {
+    const own = bar.querySelector<HTMLSelectElement>("#own")!.value;
+    const enemyType = bar.querySelector<HTMLSelectElement>("#etype")!.value || UNKNOWN;
     const enemies = [...bar.querySelectorAll<HTMLSelectElement>(".enemy-slot")]
       .map((s) => s.value)
       .filter(Boolean);
-    onChange(own, enemies, enemyType);
+
+    if (!own) {
+      showHint("请先选择己方组合");
+      return;
+    }
+    if (enemies.length === 0) {
+      showHint("请至少选择一个敌方心法");
+      return;
+    }
+
+    clearHint();
+    void onChange(own, enemies, enemyType);
   });
 }
 
-export function renderCard(root: HTMLElement, card: any): void {
+export function renderCard(root: HTMLElement, card: any, metrics?: unknown): void {
   const tier = card.tier === "成套攻略" ? "✅ 成套攻略" : "⚠️ " + card.tier;
+  const meta: string[] = [];
+  if (typeof card.own_combo === "string" && card.own_combo) {
+    meta.push(`己方 ${escapeHtml(card.own_combo)}`);
+  }
+  // 敌方心法已由上方三格面板展示，这里不再重复；默认的「未知」类型也省略。
+  if (typeof card.enemy_type === "string" && card.enemy_type && card.enemy_type !== UNKNOWN) {
+    meta.push(escapeHtml(card.enemy_type));
+  }
   const sections = (card.sections ?? [])
     .map(
       (s: any) =>
@@ -59,7 +245,20 @@ export function renderCard(root: HTMLElement, card: any): void {
           .join("")}</ul></details>`
     )
     .join("");
-  root.innerHTML = `<div class="panel"><div class="hdr">${tier} · 己方 ${card.own_combo} · 敌方 ${(
-    card.enemies ?? []
-  ).join(" / ")}${card.enemy_type ? ` · ${card.enemy_type}` : ""}</div>${sections}</div>`;
+  root.innerHTML = `<div class="panel"><div class="hdr"><span class="hdr-tier">${escapeHtml(
+    tier
+  )}</span>${
+    meta.length > 0 ? `<span class="hdr-meta">${meta.join(" · ")}</span>` : ""
+  }</div>${teamPanel(card, metrics)}<div class="sections">${sections}</div></div>`;
+
+  // 清单映射到的文件缺失时回退到占位图，避免出现破图。
+  root.querySelectorAll<HTMLImageElement>(".team-icon").forEach((img) => {
+    img.addEventListener("error", () => {
+      if (img.dataset.fallbackApplied === "1") return;
+      img.dataset.fallbackApplied = "1";
+      img.classList.add("is-unknown");
+      img.alt = "未知心法图标";
+      img.src = UNKNOWN_ICON;
+    });
+  });
 }

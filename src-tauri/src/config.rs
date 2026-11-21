@@ -1,5 +1,79 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::PathBuf;
+
+/// 敌方头像槽位的归一化矩形，坐标相对整屏，取值 0.0..=1.0。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SlotRect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl SlotRect {
+    /// 矩形是否可安全用于裁切：坐标有限、宽高为正，且完整落在 0.0..=1.0 内。
+    pub fn valid(&self) -> bool {
+        if ![self.x, self.y, self.w, self.h].iter().all(|v| v.is_finite()) {
+            return false;
+        }
+        self.w > 0.0
+            && self.h > 0.0
+            && self.x >= 0.0
+            && self.y >= 0.0
+            && self.x + self.w <= 1.0
+            && self.y + self.h <= 1.0
+    }
+
+    /// 将越界矩形裁到画面内；非有限值或裁切后零面积时返回 None。
+    pub fn clamped(&self) -> Option<SlotRect> {
+        if ![self.x, self.y, self.w, self.h].iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        if self.w <= 0.0 || self.h <= 0.0 {
+            return None;
+        }
+        let x0 = self.x.clamp(0.0, 1.0);
+        let y0 = self.y.clamp(0.0, 1.0);
+        let x1 = (self.x + self.w).clamp(0.0, 1.0);
+        let y1 = (self.y + self.h).clamp(0.0, 1.0);
+        if x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        Some(SlotRect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+    }
+}
+
+/// 按 1920 宽屏截图标定的敌方头像槽位档案：同列三行，图标 38x38。
+/// 键为运行时截图尺寸（`"宽x高"`），值为槽位 1/2/3 的归一化矩形。
+pub fn default_slot_profiles() -> HashMap<String, Vec<SlotRect>> {
+    // 实测 1920x1032 截图：图标左上角 x=1748，y=802/845/888，边长 38。
+    let x: f32 = 1748.0 / 1920.0;
+    let w: f32 = 38.0 / 1920.0;
+    let mut profiles = HashMap::new();
+    profiles.insert(
+        "1920x1032".to_string(),
+        slot_column(x, w, [802.0, 845.0, 888.0], 1032.0),
+    );
+    // 1080 高屏幕上的窗口游戏：沿用同样的绝对像素 y，窗口贴顶时不会整体偏移。
+    profiles.insert(
+        "1920x1080".to_string(),
+        slot_column(x, w, [802.0, 845.0, 888.0], 1080.0),
+    );
+    profiles
+}
+
+fn slot_column(x: f32, w: f32, pixel_ys: [f32; 3], screen_height: f32) -> Vec<SlotRect> {
+    pixel_ys
+        .into_iter()
+        .map(|y| SlotRect {
+            x,
+            y: y / screen_height,
+            w,
+            h: 38.0 / screen_height,
+        })
+        .collect()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -9,11 +83,26 @@ pub struct Config {
     pub hotkey: String,
     /// 悬浮窗不透明度 0.0-1.0
     pub opacity: f64,
+    /// 手动覆盖的敌方头像槽位，顺序为槽位 1/2/3。
+    ///
+    /// 为空或不足 3 个时，analyze 优先按截图分辨率匹配 `slot_profiles`，
+    /// 再回退到整屏单次匹配。内置档案已用真实截图校准，正常无需手填。
+    #[serde(default)]
+    pub enemy_slots: Vec<SlotRect>,
+    /// 按截图分辨率内置的槽位档案，键形如 "1920x1080"；旧配置缺失或为空时自动补默认值。
+    #[serde(default = "default_slot_profiles")]
+    pub slot_profiles: HashMap<String, Vec<SlotRect>>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { own_combo: None, hotkey: "Ctrl+Shift+G".into(), opacity: 0.9 }
+        Self {
+            own_combo: None,
+            hotkey: "Ctrl+Shift+G".into(),
+            opacity: 0.9,
+            enemy_slots: Vec::new(),
+            slot_profiles: default_slot_profiles(),
+        }
     }
 }
 
@@ -25,11 +114,88 @@ impl Config {
         dir.join("config.json")
     }
     pub fn load() -> Self {
-        std::fs::read_to_string(Self::path()).ok()
-            .and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        std::fs::read_to_string(Self::path())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+            .backfill_slot_profiles()
+    }
+    /// 已有的旧配置可能显式写了空的 `slot_profiles`，加载时补回内置档案。
+    fn backfill_slot_profiles(mut self) -> Self {
+        if self.slot_profiles.is_empty() {
+            self.slot_profiles = default_slot_profiles();
+        }
+        self
     }
     pub fn save(&self) {
         let s = serde_json::to_string_pretty(self).expect("serialize config");
         std::fs::write(Self::path(), s).expect("write config");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_config_without_enemy_slots_still_loads() {
+        // 旧版 config.json 没有 enemy_slots / slot_profiles 字段，serde(default) 应补默认值。
+        let cfg: Config = serde_json::from_str(
+            r#"{"own_combo":null,"hotkey":"Ctrl+Shift+G","opacity":0.9}"#,
+        )
+        .unwrap();
+        assert!(cfg.enemy_slots.is_empty());
+        assert!(!cfg.slot_profiles.is_empty());
+        assert_eq!(cfg.hotkey, "Ctrl+Shift+G");
+    }
+
+    #[test]
+    fn empty_slot_profiles_are_backfilled() {
+        let cfg: Config = serde_json::from_str(
+            r#"{"own_combo":null,"hotkey":"Ctrl+Shift+G","opacity":0.9,"slot_profiles":{}}"#,
+        )
+        .unwrap();
+        assert!(cfg.slot_profiles.is_empty());
+        let cfg = cfg.backfill_slot_profiles();
+        assert_eq!(cfg.slot_profiles.len(), 2);
+    }
+
+    #[test]
+    fn default_profiles_have_three_valid_slots_each() {
+        let profiles = default_slot_profiles();
+        for key in ["1920x1032", "1920x1080"] {
+            let slots = profiles.get(key).expect("profile should exist");
+            assert_eq!(slots.len(), 3);
+            assert!(slots.iter().all(SlotRect::valid));
+        }
+    }
+
+    #[test]
+    fn profile_1920x1032_slot1_maps_to_calibrated_pixels() {
+        let profiles = default_slot_profiles();
+        let slot1 = &profiles["1920x1032"][0];
+        assert!((slot1.x * 1920.0 - 1748.0).abs() < 0.5);
+        assert!((slot1.y * 1032.0 - 802.0).abs() < 0.5);
+        assert!((slot1.w * 1920.0 - 38.0).abs() < 0.5);
+        assert!((slot1.h * 1032.0 - 38.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn slot_rect_validates_bounds_and_size() {
+        assert!(SlotRect { x: 0.0, y: 0.0, w: 0.3, h: 0.2 }.valid());
+        assert!(!SlotRect { x: 0.8, y: 0.0, w: 0.3, h: 0.2 }.valid());
+        assert!(!SlotRect { x: 0.0, y: 0.0, w: 0.0, h: 0.2 }.valid());
+        assert!(!SlotRect { x: f32::NAN, y: 0.0, w: 0.3, h: 0.2 }.valid());
+    }
+
+    #[test]
+    fn slot_rect_clamps_to_screen() {
+        let r = SlotRect { x: 0.9, y: -0.1, w: 0.5, h: 1.2 }.clamped().unwrap();
+        assert!((r.x - 0.9).abs() < 1e-6);
+        assert_eq!(r.y, 0.0);
+        assert!((r.w - 0.1).abs() < 1e-6);
+        assert_eq!(r.h, 1.0);
+        assert!(SlotRect { x: 0.0, y: 0.0, w: 0.0, h: 0.2 }.clamped().is_none());
+        assert!(SlotRect { x: 0.0, y: 0.0, w: f32::INFINITY, h: 0.2 }.clamped().is_none());
     }
 }

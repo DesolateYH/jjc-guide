@@ -1,5 +1,6 @@
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import pytest
 import build_data
 
 SAMPLE = """# 对阵各阵容应对
@@ -71,3 +72,195 @@ def test_matchup_points_keep_source():
     pts = ms[0]["points"]
     assert len(pts) == 1
     assert pts[0]["source"] == "https://example.com/s5"
+
+# --- class guide parsing ---
+
+CLASS_DIRS = ("02-近战职业", "03-远程职业", "04-治疗职业")
+CLASS_BUCKETS = ("grab_signals", "burst", "countered_by", "talents")
+
+
+def _write_class_kb(tmp_path, md, filename="天策.md", rel="02-近战职业"):
+    for d in CLASS_DIRS:
+        (tmp_path / d).mkdir(parents=True, exist_ok=True)
+    (tmp_path / rel / filename).write_text(md, encoding="utf-8")
+    return tmp_path
+
+
+def _all_class_points(classes, name="天策"):
+    return [p for bucket in CLASS_BUCKETS for p in classes[name][bucket]]
+
+
+CLASS_SAMPLE = """# 天策（傲血战意）
+
+## 来源列表
+| 编号 | 来源 | URL | 时效 |
+| S5 | 52pk 天策心得 | https://example.com/s5 | 2012 |
+
+## 1. 职业特点与定位
+- 【资料】没有分类关键词的要点应跳过。【资料｜S5】
+
+## 2. 打法思路
+### 起手 / 连招
+- 【资料】起手连招也应跳过。【资料｜S5】
+### 爆发
+- **爆发**：半血灭接龙牙。【资料｜S5】
+### 防守 / 拆火
+- 【资料】被缴械时先拉开。【资料｜S5】
+
+## 3. 关键抓点（控制链与爆发窗口）
+- **破绽**：交解控后可以抓。【资料｜S5】
+- 【资料】免控结束前两秒是抓点机会。【资料｜S5】
+
+## 4. 被克制与应对
+- **应对**：被剑飞打断任驰骋后要补免控。【资料｜S5】
+
+## 5. 奇穴配置
+### 怒翼（入门）
+- **奇穴**：青阳、霹雳、飞遁。【资料｜S5】
+"""
+
+
+def test_class_points_are_bucketed_by_heading(tmp_path):
+    classes = build_data.parse_classes(str(_write_class_kb(tmp_path, CLASS_SAMPLE)))
+    c = classes["天策"]
+
+    assert set(c) == {"name", "grab_signals", "burst", "countered_by", "talents"}
+    assert c["name"] == "天策"
+    assert all(set(p) == {"text", "source", "freshness"} for p in _all_class_points(classes))
+    assert [p["text"] for p in c["grab_signals"]] == [
+        "破绽：交解控后可以抓。【资料｜S5】",
+        "免控结束前两秒是抓点机会。【资料｜S5】",
+    ]
+    assert [p["text"] for p in c["burst"]] == ["爆发：半血灭接龙牙。【资料｜S5】"]
+    assert [p["text"] for p in c["countered_by"]] == [
+        "被缴械时先拉开。【资料｜S5】",
+        "应对：被剑飞打断任驰骋后要补免控。【资料｜S5】",
+    ]
+    assert [p["text"] for p in c["talents"]] == ["奇穴：青阳、霹雳、飞遁。【资料｜S5】"]
+
+    texts = [p["text"] for p in _all_class_points(classes)]
+    assert all("没有分类关键词" not in t for t in texts)
+    assert all("起手连招" not in t for t in texts)
+
+
+CLASS_SOURCE_SAMPLE = """## 来源列表
+| 编号 | 来源 | URL | 时效 |
+| S5 | 52pk 天策心得 | https://example.com/s5 | 2012 |
+
+## 关键抓点
+- **破绽**：苍生本赛季免控结束前可抓。【资料｜S5】
+- 【资料明确说明】旧赛季的抓点资料。【资料｜S5】
+"""
+
+
+def test_class_source_table_resolves_url_and_freshness(tmp_path):
+    classes = build_data.parse_classes(str(_write_class_kb(tmp_path, CLASS_SOURCE_SAMPLE)))
+    pts = classes["天策"]["grab_signals"]
+
+    assert len(pts) == 2
+    assert {p["source"] for p in pts} == {"https://example.com/s5"}
+    assert all(p["freshness"] for p in pts)
+    assert pts[0]["freshness"] == "苍生赛季"
+
+
+CLASS_UNKNOWN_SAMPLE = """## 1. 职业特点与定位
+- 【资料】定位不是四类要点。【资料｜S5】
+### 闲聊
+- **破绽**：标题没有关键词，不能进抓点。【资料｜S5】
+
+## 2. 关键抓点
+- **破绽**：这条应该进抓点。【资料｜S5】
+
+## 3. 暂缺项
+- 【资料】暂缺内容不能进桶。【资料｜S5】
+
+## 附录：链接正文提取
+### T2-5 爆发 / 减伤 / 免控窗口
+- 【资料】附录里的爆发不能泄漏。【资料｜S5】
+"""
+
+
+def test_unrecognized_headings_do_not_leak(tmp_path):
+    classes = build_data.parse_classes(str(_write_class_kb(tmp_path, CLASS_UNKNOWN_SAMPLE)))
+    c = classes["天策"]
+
+    assert [p["text"] for p in c["grab_signals"]] == ["破绽：这条应该进抓点。【资料｜S5】"]
+    assert c["burst"] == []
+    assert c["countered_by"] == []
+    assert c["talents"] == []
+
+    texts = [p["text"] for p in _all_class_points(classes)]
+    assert all("定位不是" not in t for t in texts)
+    assert all("闲聊" not in t for t in texts)
+    assert all("暂缺内容" not in t for t in texts)
+    assert all("附录里的爆发" not in t for t in texts)
+
+
+def test_missing_class_directory_raises_actionable_error(tmp_path):
+    (tmp_path / "02-近战职业").mkdir()
+    (tmp_path / "03-远程职业").mkdir()
+    with pytest.raises(FileNotFoundError) as excinfo:
+        build_data.parse_classes(str(tmp_path))
+
+    msg = str(excinfo.value)
+    assert "04-治疗职业" in msg
+    assert "KB_J3" in msg
+    assert "--kb" in msg
+
+
+def test_main_reports_missing_kb_without_traceback(tmp_path, capsys):
+    rc = build_data.main(["--kb", str(tmp_path / "missing-kb")])
+    err = capsys.readouterr().err
+
+    assert rc == 2
+    assert "KB_J3" in err
+    assert "--kb" in err
+    assert "Traceback" not in err
+
+
+CLASS_REAL_FORMAT_SAMPLE = """## 来源列表
+| 编号 | 来源 | 日期 | 说明 |
+| S1 | https://example.com/s1 | 2026-11-02 | 当前赛季 |
+
+## 3. 奇穴（天赋）配置及理由
+- 奶秀属于团队空间治疗心法【来源S1】。
+### 本赛季可确认的信息
+- 调整【鸾月】与【承清】以简化铺 HOT【来源S1】。
+
+## 4. 被抓时的生存与拆火手段
+- 鹊踏枝是核心解控，应留一层应对转火【来源S1】。
+
+## 5. 驱散 / 减伤关键点
+- 风袖低昂提供 50% 伤害化解【来源S1】。
+"""
+
+
+def test_real_class_format_bare_bullets_and_source_marks(tmp_path):
+    classes = build_data.parse_classes(
+        str(_write_class_kb(tmp_path, CLASS_REAL_FORMAT_SAMPLE, filename="奶秀.md"))
+    )
+    c = classes["奶秀"]
+
+    assert [p["text"] for p in c["talents"]] == [
+        "奶秀属于团队空间治疗心法。",
+        "调整【鸾月】与【承清】以简化铺 HOT。",
+    ]
+    assert [p["text"] for p in c["countered_by"]] == [
+        "鹊踏枝是核心解控，应留一层应对转火。",
+        "风袖低昂提供 50% 伤害化解。",
+    ]
+    all_points = _all_class_points(classes, "奶秀")
+    assert all(p["source"] == "https://example.com/s1" for p in all_points)
+    assert all("【来源S1】" not in p["text"] and "https://" not in p["text"] for p in all_points)
+
+
+def test_class_name_comes_from_filename_stem(tmp_path):
+    kb = _write_class_kb(tmp_path, "## 关键抓点\n- 【资料】抓点内容。\n", filename="测试心法.md")
+    (kb / "02-近战职业" / "00-近战职业总览.md").write_text(
+        "## 关键抓点\n- 【资料】总览不是职业。\n", encoding="utf-8"
+    )
+
+    classes = build_data.parse_classes(str(kb))
+
+    assert list(classes) == ["测试心法"]
+    assert classes["测试心法"]["name"] == "测试心法"
