@@ -50,7 +50,7 @@ impl IconLibrary {
                     ]),
                 );
             }
-            let img = composited.to_luma8();
+            let img = image::DynamicImage::ImageRgba8(composited).to_luma8();
             by_id.insert(m.id.clone(), m.name.clone());
             templates.push((m, img));
         }

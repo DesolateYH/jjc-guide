@@ -4,9 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "cargo tauri dev",
-    "build": "cargo tauri build",
-    "vite": "vite"
+    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/dev-windows.ps1",
+    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-windows.ps1",
+    "vite": "vite",
+    "build:frontend": "vite build"
   },
   "devDependencies": {
     "vite": "^6",

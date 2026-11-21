@@ -220,7 +220,7 @@ pub fn recognize_slots(
     rects: &[SlotRect],
     min_score: f32,
 ) -> Vec<SlotMatch> {
-    let gray = shot.to_luma8();
+    let gray = image::DynamicImage::ImageRgba8(shot.clone()).to_luma8();
     rects
         .iter()
         .map(|rect| {

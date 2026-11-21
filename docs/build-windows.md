@@ -1,0 +1,68 @@
+# Windows 构建说明
+
+本项目在 Windows 上使用 **Rust gnullvm + llvm-mingw** 构建，原因是本机
+`x86_64-pc-windows-gnu` 运行时会报 `STATUS_ENTRYPOINT_NOT_FOUND`，而完整安装
+Visual Studio Build Tools 需要管理员权限。gnullvm 方案不需要 Visual Studio。
+
+## 已安装的工具链
+
+- Rust: `stable-x86_64-pc-windows-gnullvm`（rustup，用户目录）
+- llvm-mingw:
+  `C:\Users\DesolateYH\llvm-mingw\llvm-mingw-20261117-ucrt-x86_64`
+- Node/npm: 已有（`npm install` 已执行）
+- NSIS: Tauri CLI 自动下载到 `%LOCALAPPDATA%\tauri\NSIS`
+  - 如果 NSIS 下载超时，需要手动把
+    `nsis_tauri_utils.dll` 放到
+    `%LOCALAPPDATA%\tauri\NSIS\Plugins\x86-unicode\additional\`
+    （SHA1 应为 `75197fee3c6a814fe035788d1c34ead39349b860`）
+
+## 构建
+
+```powershell
+cd C:\Users\DesolateYH\orca\projects\jjc-guide
+npm install
+npm run build
+```
+
+`npm run build` 会调用 `tools/build-windows.ps1`，自动设置：
+
+- `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnullvm`
+- `CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=x86_64-w64-mingw32-clang`
+- `CC/CXX/AR/WINDRES`
+- `RUSTFLAGS=-C target-feature=+crt-static`
+
+然后执行：
+
+```text
+npx tauri build --target x86_64-pc-windows-gnullvm --bundles nsis
+```
+
+## 产物位置
+
+```text
+可执行文件：
+C:\Users\DesolateYH\orca\projects\jjc-guide\src-tauri\target\x86_64-pc-windows-gnullvm\release\jjc-guide.exe
+
+NSIS 安装包：
+C:\Users\DesolateYH\orca\projects\jjc-guide\src-tauri\target\x86_64-pc-windows-gnullvm\release\bundle\nsis\jjc-guide_0.1.0_x64-setup.exe
+
+前端静态文件：
+C:\Users\DesolateYH\orca\projects\jjc-guide\dist
+```
+
+## 开发模式
+
+```powershell
+npm run dev
+```
+
+开发模式同样会调用 `tools/dev-windows.ps1` 设置 gnullvm 环境。
+
+## 备注
+
+- 这是 Windows 专用构建配置；其他平台不要直接复用 gnullvm 设置。
+- 如果换机器，需要重新安装 rust gnullvm toolchain 和 llvm-mingw，并按
+  `tools/build-windows.ps1` 中的路径放置。
+- MSI 安装包没有构建；当前只生成 NSIS 的 `-setup.exe`。
+- 应用安装后数据在安装目录的 `data/` 下；开发构建在
+  `target/x86_64-pc-windows-gnullvm/release/data/`。
