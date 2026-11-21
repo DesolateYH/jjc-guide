@@ -32,7 +32,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../data/": "data/"
+      "../data/": "data/",
+      "WebView2Loader.dll": "WebView2Loader.dll"
     }
   }
 }
