@@ -1,7 +1,7 @@
 // 快速应对数据自检：逐类逐行算出悬浮窗实际会显示的技能图标，并检查
 // 图标文件、官方描述/回退文本是否齐全。任何一项缺失都以非零退出。
 import { existsSync, readFileSync } from "node:fs";
-import { selectLineSkills } from "../src/skill-chips.ts";
+import { displayCd, selectLineSkills } from "../src/skill-chips.ts";
 
 const LINES = [
   { key: "catch", label: "抓点" },
@@ -33,6 +33,7 @@ function main() {
   const errors = [];
   const usedNames = new Set();
   const noIcon = [];
+  const unknownCd = new Set();
 
   const descriptionFor = (skill) =>
     (skillInfo.skills?.[skill.name]?.desc ?? "").trim() || (skill.text ?? "").trim();
@@ -79,6 +80,9 @@ function main() {
         if (!descriptionFor(skill)) {
           errors.push(`${className}/${line.label}/${skill.name}: 官方描述和回退文本都为空`);
         }
+        if (displayCd(skill.cd) === "CD?") {
+          unknownCd.add(skill.name);
+        }
       }
 
       const names = chips.map((skill) => skill.name);
@@ -94,6 +98,9 @@ function main() {
   }
 
   console.log("");
+  if (unknownCd.size > 0) {
+    console.log(`缺少官方 CD（图标显示 CD?）：${[...unknownCd].join("、")}`);
+  }
   if (noIcon.length > 0) {
     console.log(`文字提到但缺图标（不会显示）：${noIcon.join("、")}`);
   }

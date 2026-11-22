@@ -8,9 +8,10 @@
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-windows.ps1",
     "vite": "vite",
     "build:frontend": "vite build",
-    "test": "node --disable-warning=ExperimentalWarning --test tests/skill-chips.test.mjs tests/skill-text.test.mjs tests/skill-info.test.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test tests/skill-chips.test.mjs tests/skill-text.test.mjs tests/skill-info.test.mjs tests/skill-cd.test.mjs",
     "verify:quickref": "node --disable-warning=ExperimentalWarning tools/verify-quickref.mjs",
     "build:skill-info": "node --disable-warning=ExperimentalWarning tools/build-skill-info.mjs",
+    "build:skill-cds": "node --disable-warning=ExperimentalWarning tools/build-skill-cds.mjs",
     "fetch:skill-icons": "node --disable-warning=ExperimentalWarning tools/fetch-missing-skill-icons.mjs"
   },
   "devDependencies": {

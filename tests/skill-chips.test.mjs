@@ -109,12 +109,13 @@ test("官方描述和 KB 文本都为空时给出明确占位", () => {
   assert.equal(skillDescription({ name: "某技能", cd: "", text: "" }, undefined), "暂无描述");
 });
 
-test("未知 CD 不显示，已知 CD 原样显示", () => {
+test("已知 CD 原样显示，未知 CD 用 CD? 占位", () => {
   assert.equal(displayCd("24s"), "24s");
   assert.equal(displayCd(" 24s "), "24s");
-  assert.equal(displayCd(""), "");
-  assert.equal(displayCd("CD?"), "");
-  assert.equal(displayCd("CD暂缺"), "");
-  assert.equal(displayCd("未知"), "");
-  assert.equal(displayCd(undefined), "");
+  assert.equal(displayCd("无"), "无");
+  assert.equal(displayCd(""), "CD?");
+  assert.equal(displayCd("CD?"), "CD?");
+  assert.equal(displayCd("CD暂缺"), "CD?");
+  assert.equal(displayCd("未知"), "CD?");
+  assert.equal(displayCd(undefined), "CD?");
 });

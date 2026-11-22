@@ -75,5 +75,6 @@ export function skillDescription(skill: SkillLike, info?: SkillInfo): string {
 
 export function displayCd(cd?: string): string {
   const value = (cd ?? "").trim();
-  return UNKNOWN_CD.has(value) ? "" : value;
+  if (!value || UNKNOWN_CD.has(value)) return "CD?";
+  return value;
 }
