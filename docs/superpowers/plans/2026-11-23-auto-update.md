@@ -1331,6 +1331,7 @@ git commit -m "feat: add update state machine" -m "Co-Authored-By: Claude Code <
 - Create: `src/update.ts`
 - Modify: `src/main.ts`
 - Modify: `src/overlay.css`
+- Modify: `tsconfig.json`
 - Test: `tests/update-panel.test.mjs`
 
 **Interfaces:**
@@ -1339,6 +1340,18 @@ git commit -m "feat: add update state machine" -m "Co-Authored-By: Claude Code <
   - `updatePanelHtml(state: UpdateState): string`
   - `initAutoUpdate(): Promise<void>`
   - DOM：`#update` 按钮、`#update-panel` 面板。
+
+- [ ] **Step 0: 允许 TypeScript 使用 .ts 扩展名导入**
+
+Modify `tsconfig.json` 的 `compilerOptions`，加入：
+
+```json
+"allowImportingTsExtensions": true
+```
+
+原因：Node 的内置测试通过类型剥离直接导入 `src/update-panel.ts`，而
+`update-panel.ts` 需要导入 `./update-state.ts`；Node ESM 要求显式扩展名。
+Vite 和 tsc 都支持该选项（`noEmit` 已开启）。
 
 - [ ] **Step 1: 写面板 HTML 的失败测试**
 
@@ -1418,7 +1431,7 @@ Expected: FAIL，`src/update-panel.ts` 不存在。
 - [ ] **Step 3: 实现 `src/update-panel.ts`**
 
 ```ts
-import { progressPercent, type UpdateState } from "./update-state";
+import { progressPercent, type UpdateState } from "./update-state.ts";
 
 const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -1468,12 +1481,12 @@ Expected: PASS（5 tests）。
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { check, type Update } from "@tauri-apps/plugin-updater";
-import { updatePanelHtml } from "./update-panel";
+import { updatePanelHtml } from "./update-panel.ts";
 import {
   initialUpdateState,
   reduceUpdateState,
   type UpdateState,
-} from "./update-state";
+} from "./update-state.ts";
 
 const DOWNLOAD_PAGE =
   "https://gitee.com/DesolateYH/jjc-guide-releases/releases/latest";
