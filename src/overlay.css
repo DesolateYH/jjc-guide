@@ -41,6 +41,7 @@ html, body { margin: 0; background: transparent; overflow: hidden; }
 }
 .collapse-btn:hover { background: rgba(255, 255, 255, .12); }
 .dragbar-actions { display: flex; align-items: center; gap: 3px; }
+.font-btn { width: 28px; font-size: 10px; font-weight: 700; letter-spacing: -.03em; }
 .close-btn { font-size: 16px; }
 .close-btn:hover { background: rgba(255, 90, 70, .22); color: #ff9e64; }
 .overlay.collapsed .overlay-body { display: none; }
@@ -213,6 +214,69 @@ html, body { margin: 0; background: transparent; overflow: hidden; }
   font-size: 9.5px;
   line-height: 1.45;
 }
+.auto-apply { margin-left: auto; color: #7f8794; font-size: 9px; }
+
+/* 技能悬浮详情：大图标 + 完整描述 + CD。 */
+.skill-tooltip {
+  position: fixed;
+  z-index: 9999;
+  width: 300px;
+  max-width: calc(100vw - 8px);
+  display: flex;
+  gap: 9px;
+  padding: 9px;
+  background: rgba(12, 16, 23, .97);
+  border: 1px solid rgba(142, 203, 255, .38);
+  border-radius: 9px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .65);
+  color: #e8ecf3;
+  pointer-events: none;
+}
+.skill-tooltip[hidden] { display: none; }
+.skill-tooltip-icon { flex: 0 0 auto; }
+.skill-tooltip-icon img {
+  width: 56px;
+  height: 56px;
+  display: block;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, .2);
+}
+.skill-tooltip-body { min-width: 0; }
+.skill-tooltip-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: #e7ebf2;
+  font-size: 13px;
+  font-weight: 700;
+}
+.skill-tooltip-name span { color: #ffb86b; font-size: 10px; font-weight: 600; }
+.skill-tooltip-text {
+  margin-top: 4px;
+  color: #b9c3d2;
+  font-size: 10.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+/* 字体大小按钮只放大文字，不改变窗口/布局宽度。 */
+.overlay { --font-scale: 1; }
+.overlay.font-large { --font-scale: 1.15; }
+.overlay.font-xlarge { --font-scale: 1.3; }
+.overlay .panel { font-size: calc(12px * var(--font-scale)); }
+.overlay .hdr { font-size: calc(12px * var(--font-scale)); }
+.overlay .team-name { font-size: calc(11px * var(--font-scale)); }
+.overlay .team-conf { font-size: calc(10px * var(--font-scale)); }
+.overlay .quickref-title { font-size: calc(10px * var(--font-scale)); }
+.overlay .qr-name { font-size: calc(12px * var(--font-scale)); }
+.overlay .qr-role { font-size: calc(9.5px * var(--font-scale)); }
+.overlay .qr-label { font-size: calc(10px * var(--font-scale)); }
+.overlay .qr-text, .overlay .qr-empty-text { font-size: calc(10.5px * var(--font-scale)); }
+.overlay .skill-cd { font-size: calc(8.5px * var(--font-scale)); }
+.overlay .guide-toggle { font-size: calc(11px * var(--font-scale)); }
+.overlay .picker { font-size: calc(12px * var(--font-scale)); }
+.overlay .picker-note, .overlay .hint, .overlay .auto-apply { font-size: calc(9.5px * var(--font-scale)); }
+.overlay .long-guide summary, .overlay .long-guide li { font-size: calc(12px * var(--font-scale)); }
 
 details { margin: 4px 0; }
 summary { cursor: pointer; color: #9fd0ff; }

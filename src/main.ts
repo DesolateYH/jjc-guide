@@ -11,6 +11,7 @@ root.innerHTML = `<div class="overlay">
   <div class="dragbar" data-tauri-drag-region>
     <span class="dragbar-title" data-tauri-drag-region>JJC 攻略助手</span>
     <div class="dragbar-actions">
+      <button id="fontsize" class="collapse-btn font-btn" type="button" title="字体大小：标准" aria-label="调整字体大小">A</button>
       <button id="collapse" class="collapse-btn" type="button" title="折叠" aria-label="折叠面板" aria-expanded="true">−</button>
       <button id="close" class="collapse-btn close-btn" type="button" title="关闭" aria-label="关闭攻略助手">×</button>
     </div>
@@ -67,21 +68,54 @@ void whenClassIconsReady().then(renderCurrent);
       console.error("close window failed", err);
     });
   });
+
+  const fontBtn = root.querySelector<HTMLButtonElement>("#fontsize");
+  if (fontBtn) {
+    fontBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+    let level = 0;
+    try {
+      const saved = localStorage.getItem("jjc-font-level");
+      level = saved === "large" ? 1 : saved === "xlarge" ? 2 : 0;
+    } catch {
+      level = 0;
+    }
+    const applyFont = (): void => {
+      shell.classList.toggle("font-large", level === 1);
+      shell.classList.toggle("font-xlarge", level === 2);
+      fontBtn.textContent = level === 0 ? "A" : level === 1 ? "A+" : "A++";
+      fontBtn.title =
+        level === 0 ? "字体大小：标准" : level === 1 ? "字体大小：大" : "字体大小：特大";
+      try {
+        localStorage.setItem("jjc-font-level", level === 0 ? "normal" : level === 1 ? "large" : "xlarge");
+      } catch {
+        // localStorage 不可用时仅本次生效。
+      }
+    };
+    fontBtn.addEventListener("click", () => {
+      level = (level + 1) % 3;
+      applyFont();
+    });
+    applyFont();
+  }
 })();
 
 (async () => {
   const cfg: any = await invoke("get_config");
+  let manualSeq = 0;
   renderPicker(
     document.getElementById("picker")!,
     cfg,
     ALL,
     async (own: string, enemies: string[]) => {
-      // 手动应用后旧识别结果立即失效。
+      // 手动修改后旧识别结果立即失效。快速连选时只应用最后一次结果。
+      const seq = ++manualSeq;
       latestMetrics = null;
       renderCurrent();
       try {
         await invoke("set_config", { cfg: { ...cfg, own_combo: own } });
-        current = await invoke("manual_analyze", { enemies });
+        const card = await invoke("manual_analyze", { enemies });
+        if (seq !== manualSeq) return;
+        current = card;
         renderCard(cardRoot(), current, null);
       } catch (e) {
         cardRoot().textContent = "错误：" + String(e);

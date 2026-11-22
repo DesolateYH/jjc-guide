@@ -51,13 +51,67 @@ function skillChips(ref: QuickRef, tag: "catch" | "burst" | "defense"): string {
   return `<span class="skill-chips">${skills
     .map(
       (s) =>
-        `<span class="skill-chip tag-${tag}" title="${escapeHtml(s.name)} ${escapeHtml(
-          s.cd
+        `<span class="skill-chip tag-${tag}" tabindex="0" data-skill-name="${escapeHtml(
+          s.name
+        )}" data-skill-cd="${escapeHtml(s.cd)}" data-skill-icon="${escapeHtml(
+          s.icon!
+        )}" data-skill-text="${escapeHtml(
+          s.text
         )}"><img src="${escapeHtml(s.icon!)}" alt="${escapeHtml(
           s.name
         )}" loading="lazy" /><span class="skill-cd">${escapeHtml(s.cd || "CD?")}</span></span>`
     )
     .join("")}</span>`;
+}
+
+let skillTooltip: HTMLDivElement | null = null;
+
+function ensureSkillTooltip(): HTMLDivElement {
+  if (skillTooltip) return skillTooltip;
+  const el = document.createElement("div");
+  el.className = "skill-tooltip";
+  el.hidden = true;
+  document.body.appendChild(el);
+  skillTooltip = el;
+  return el;
+}
+
+function hideSkillTooltip(): void {
+  if (skillTooltip) skillTooltip.hidden = true;
+}
+
+function showSkillTooltip(chip: HTMLElement): void {
+  const name = chip.dataset.skillName || "";
+  const cd = chip.dataset.skillCd || "CD?";
+  const icon = chip.dataset.skillIcon || "";
+  const text = chip.dataset.skillText || "";
+  const el = ensureSkillTooltip();
+  el.innerHTML = `<div class="skill-tooltip-icon"><img src="${escapeHtml(
+    icon
+  )}" alt="${escapeHtml(name)}" /></div><div class="skill-tooltip-body"><div class="skill-tooltip-name">${escapeHtml(
+    name
+  )}<span>${escapeHtml(cd)}</span></div><div class="skill-tooltip-text">${escapeHtml(
+    text
+  )}</div></div>`;
+  el.hidden = false;
+
+  const rect = chip.getBoundingClientRect();
+  const tw = el.offsetWidth;
+  const th = el.offsetHeight;
+  let left = rect.left - tw - 8;
+  if (left < 4) left = Math.min(window.innerWidth - tw - 4, rect.right + 8);
+  const top = Math.min(window.innerHeight - th - 4, Math.max(4, rect.top - 4));
+  el.style.left = `${Math.max(4, left)}px`;
+  el.style.top = `${top}px`;
+}
+
+function bindSkillTooltips(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>(".skill-chip").forEach((chip) => {
+    chip.addEventListener("mouseenter", () => showSkillTooltip(chip));
+    chip.addEventListener("focus", () => showSkillTooltip(chip));
+    chip.addEventListener("mouseleave", hideSkillTooltip);
+    chip.addEventListener("blur", hideSkillTooltip);
+  });
 }
 
 function quickRefCard(name: string): string {
@@ -246,7 +300,7 @@ export function renderPicker(
   bar.innerHTML = `<div class="row"><label for="own">己方</label><select id="own">${ownOpts}</select></div>
     <div class="row"><label>敌方心法</label><div class="slots">${slots}</div></div>
     <div class="picker-note">阵容类型由三个心法自动推断。识别错了只需重选心法，类型会跟着重新计算。</div>
-    <div class="picker-foot"><button id="apply" type="button">应用</button><span id="picker-hint" class="hint" role="status" aria-live="polite" hidden></span></div>`;
+    <div class="picker-foot"><span id="picker-hint" class="hint" role="status" aria-live="polite" hidden></span><span class="auto-apply">选择后自动生效</span></div>`;
   root.appendChild(bar);
 
   const hint = bar.querySelector<HTMLSpanElement>("#picker-hint")!;
@@ -259,9 +313,8 @@ export function renderPicker(
     hint.hidden = false;
   };
 
-  bar.addEventListener("change", clearHint);
-
-  bar.querySelector<HTMLButtonElement>("#apply")!.addEventListener("click", () => {
+  let lastApplied = "";
+  const applyNow = (): void => {
     const own = bar.querySelector<HTMLSelectElement>("#own")!.value;
     const enemies = [...bar.querySelectorAll<HTMLSelectElement>(".enemy-slot")]
       .map((s) => s.value)
@@ -272,16 +325,24 @@ export function renderPicker(
       return;
     }
     if (enemies.length === 0) {
-      showHint("请至少选择一个敌方心法");
       return;
     }
-
+    const key = `${own}|${enemies.join(",")}`;
+    if (key === lastApplied) return;
+    lastApplied = key;
     clearHint();
     void onChange(own, enemies);
+  };
+
+  // 不再需要“应用”按钮：己方组合或任意敌方心法变化后立即重算。
+  bar.addEventListener("change", () => {
+    clearHint();
+    applyNow();
   });
 }
 
 export function renderCard(root: HTMLElement, card: any, metrics?: unknown): void {
+  hideSkillTooltip();
   const tier = card.tier === "成套攻略" ? "✅ 成套攻略" : "⚠️ " + card.tier;
   const enemyType =
     typeof card.enemy_type === "string" && card.enemy_type ? card.enemy_type : UNKNOWN;
@@ -353,4 +414,5 @@ export function renderCard(root: HTMLElement, card: any, metrics?: unknown): voi
       img.style.visibility = "hidden";
     });
   });
+  bindSkillTooltips(root);
 }
