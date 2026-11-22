@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $llvmRoot = Get-ChildItem "$env:USERPROFILE\llvm-mingw" -Directory -ErrorAction SilentlyContinue |
   ForEach-Object { Join-Path $_.FullName "bin" } |

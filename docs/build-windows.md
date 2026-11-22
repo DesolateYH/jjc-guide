@@ -46,9 +46,19 @@ C:\Users\DesolateYH\orca\projects\jjc-guide\src-tauri\target\x86_64-pc-windows-g
 NSIS 安装包：
 C:\Users\DesolateYH\orca\projects\jjc-guide\src-tauri\target\x86_64-pc-windows-gnullvm\release\bundle\nsis\jjc-guide_0.1.0_x64-setup.exe
 
+免安装便携版目录：
+C:\Users\DesolateYH\orca\projects\jjc-guide\dist-portable\jjc-guide\
+
+免安装便携版 zip：
+C:\Users\DesolateYH\orca\projects\jjc-guide\dist-portable\jjc-guide_0.1.0_portable.zip
+
 前端静态文件：
 C:\Users\DesolateYH\orca\projects\jjc-guide\dist
 ```
+
+`npm run build` 现在会同时生成 NSIS 安装包和免安装便携版。便携版目录内包含
+`jjc-guide.exe`、`data/`、`WebView2Loader.dll` 和 `README.txt`，整个目录可以
+直接拷贝到别的 Windows 机器运行（目标机需要 WebView2 Runtime）。
 
 ## 开发模式
 
