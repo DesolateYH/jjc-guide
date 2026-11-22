@@ -200,9 +200,10 @@ fn is_portable() -> bool {
 - 只有用户点击顶栏更新按钮才展开面板。
 - 「稍后」只隐藏面板和按钮，不改变状态；下次启动重新检查。
 - **下载和安装分开**：先调用 `update.download()` 显示进度；下载完成后进入
-  `ready`，用户点击「立即重启」才调用 `update.install()`，随后调用 `relaunch()`。
-  这样不会在用户没确认时开始安装。Windows 上安装开始时 app 会退出，按 Tauri
-  updater 的行为处理。
+  `ready`，用户点击「立即重启」才调用
+  `update.install({ restartAfterInstall: true })`。
+  这样不会在用户没确认时开始安装。Windows 上 `install()` 启动安装器后 app
+  会退出，由安装器负责重启；`relaunch()` 只作为非 Windows/兜底。
 - 面板不抢焦点、不改变窗口大小、不阻塞现有选择器和攻略渲染。
 - 便携版不进入下载/安装流程；「打开下载页」用 `openUrl` 打开
   `https://gitee.com/DesolateYH/jjc-guide-releases/releases/latest`。
@@ -231,7 +232,9 @@ export async function initAutoUpdate(): Promise<void>;
 - 延迟调用 `check()`（`@tauri-apps/plugin-updater`）。
 - 维护状态机、进度百分比、错误信息。
 - 安装版调用 `update.download(callback)`，监听 `Started` / `Progress` / `Finished`；
-  下载完成进入 `ready`，用户确认后调用 `update.install()`，再调用 `relaunch()`。
+  下载完成进入 `ready`，用户确认后调用
+  `update.install({ restartAfterInstall: true })`。Windows 上 install 后 app
+  退出，安装器重启；`relaunch()` 仅作兜底。
 - 失败时保留可重试状态。
 - 在非 Tauri 环境（例如 Vite 预览页，使用 `isTauri()` 或
   `window.__TAURI_INTERNALS__` 判断）直接返回，不抛错。
