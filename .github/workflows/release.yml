@@ -25,7 +25,7 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-msvc
     steps:
@@ -41,6 +41,11 @@ jobs:
         with:
           toolchain: stable-x86_64-pc-windows-msvc
 
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
       - name: Install dependencies
         run: npm ci
 
@@ -50,11 +55,17 @@ jobs:
           $version = if ("${{ github.event_name }}" -eq "push") { "${{ github.ref_name }}" } else { "${{ inputs.version }}" }
           node tools/set-version.mjs $version
 
-      - name: Test
-        run: |
-          npm test
-          npm run verify:quickref
-          npx tsc --noEmit
+      - name: Test (Node)
+        run: npm test
+
+      - name: Verify quickref data
+        run: npm run verify:quickref
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Test (Rust)
+        run: cargo test --manifest-path src-tauri/Cargo.toml --release
 
       - name: Build installer and updater artifacts
         shell: pwsh
