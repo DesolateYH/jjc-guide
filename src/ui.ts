@@ -3,9 +3,6 @@
 // rel="noopener noreferrer"。识别置信度来自后端 analysis-metrics 事件。
 import quickrefData from "../data/quickref.json";
 
-// 与 data/matchups.json 中 enemy_type 的取值完全一致 —— 成套攻略要求精确匹配。
-const ENEMY_TYPES = ["双近战菜刀", "远程法刀 / 封内队", "带奶控杀队", "内战"];
-
 // 与 data/combos.json 的 key 一致。
 const OWN_COMBOS = ["策藏", "冰蓬", "策蓬"];
 
@@ -223,7 +220,7 @@ export function renderPicker(
   root: HTMLElement,
   cfg: any,
   all: string[],
-  onChange: (own: string, enemies: string[], enemyType: string) => void | Promise<void>
+  onChange: (own: string, enemies: string[]) => void | Promise<void>
 ): void {
   const ownValue: string =
     typeof cfg?.own_combo === "string" && OWN_COMBOS.includes(cfg.own_combo) ? cfg.own_combo : "";
@@ -233,10 +230,6 @@ export function renderPicker(
       (c) => `<option value="${c}"${c === ownValue ? " selected" : ""}>${c}</option>`
     ),
   ].join("");
-  // 未知 放首位并默认选中：用户不选类型时走通用拼装。
-  const typeOpts = [UNKNOWN, ...ENEMY_TYPES]
-    .map((t, i) => `<option value="${t}"${i === 0 ? " selected" : ""}>${t}</option>`)
-    .join("");
   const slots = [0, 1, 2]
     .map(
       (i) =>
@@ -251,9 +244,8 @@ export function renderPicker(
   const bar = document.createElement("div");
   bar.className = "picker";
   bar.innerHTML = `<div class="row"><label for="own">己方</label><select id="own">${ownOpts}</select></div>
-    <div class="row"><label for="etype">阵容类型</label><select id="etype">${typeOpts}</select></div>
     <div class="row"><label>敌方心法</label><div class="slots">${slots}</div></div>
-    <div class="picker-note">心法 = 三名具体职业；类型 = 自动归纳的阵容套路。上方识别后会自动判定，这里只用于纠正。</div>
+    <div class="picker-note">阵容类型由三个心法自动推断。识别错了只需重选心法，类型会跟着重新计算。</div>
     <div class="picker-foot"><button id="apply" type="button">应用</button><span id="picker-hint" class="hint" role="status" aria-live="polite" hidden></span></div>`;
   root.appendChild(bar);
 
@@ -271,7 +263,6 @@ export function renderPicker(
 
   bar.querySelector<HTMLButtonElement>("#apply")!.addEventListener("click", () => {
     const own = bar.querySelector<HTMLSelectElement>("#own")!.value;
-    const enemyType = bar.querySelector<HTMLSelectElement>("#etype")!.value || UNKNOWN;
     const enemies = [...bar.querySelectorAll<HTMLSelectElement>(".enemy-slot")]
       .map((s) => s.value)
       .filter(Boolean);
@@ -286,7 +277,7 @@ export function renderPicker(
     }
 
     clearHint();
-    void onChange(own, enemies, enemyType);
+    void onChange(own, enemies);
   });
 }
 

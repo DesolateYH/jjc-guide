@@ -75,13 +75,13 @@ void whenClassIconsReady().then(renderCurrent);
     document.getElementById("picker")!,
     cfg,
     ALL,
-    async (own: string, enemies: string[], enemyType: string) => {
+    async (own: string, enemies: string[]) => {
       // 手动应用后旧识别结果立即失效。
       latestMetrics = null;
       renderCurrent();
       try {
         await invoke("set_config", { cfg: { ...cfg, own_combo: own } });
-        current = await invoke("manual_analyze", { enemies, enemyType });
+        current = await invoke("manual_analyze", { enemies });
         renderCard(cardRoot(), current, null);
       } catch (e) {
         cardRoot().textContent = "错误：" + String(e);

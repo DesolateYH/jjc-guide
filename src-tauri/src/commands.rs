@@ -116,13 +116,13 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
     Ok(card)
 }
 
-/// 手动校正：用户在悬浮窗里选定己方预设、敌方心法与敌方类型后重建攻略卡。
-/// 传入的 enemy_type 必须与 matchups.json 中的字符串完全一致，否则命中不了成套攻略。
+/// 手动校正：用户只重新选择己方预设与敌方心法。
+/// 阵容类型不单独传入，始终由 `classify_enemy_type` 从当前心法组合推断；
+/// 这样手动纠错和热键识别走同一套规则，不会出现“类型与心法不一致”。
 #[tauri::command]
 pub fn manual_analyze(
     state: State<'_, AppState>,
     enemies: Vec<String>,
-    enemy_type: String,
 ) -> Result<GuideCard, String> {
     let own = state
         .config
@@ -131,6 +131,7 @@ pub fn manual_analyze(
         .own_combo
         .clone()
         .unwrap_or_default();
+    let enemy_type = classify::classify_enemy_type(&own, &enemies).unwrap_or("未知");
     let engine = guide::GuideEngine::load(&state.data_dir);
-    Ok(engine.build(&own, &enemies, &enemy_type))
+    Ok(engine.build(&own, &enemies, enemy_type))
 }
