@@ -14,3 +14,6 @@ tools/.cache/
 
 # Subagent-driven development scratch workspace
 .superpowers/
+
+# Local updater E2E artifacts (tools/mock-update-server.mjs)
+dist-update-test/
