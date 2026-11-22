@@ -2,6 +2,13 @@
 // 数据来自本地可信的 kb-j3 内容，MVP 阶段用 innerHTML 拼接；外部链接加了
 // rel="noopener noreferrer"。识别置信度来自后端 analysis-metrics 事件。
 import quickrefData from "../data/quickref.json";
+import skillInfoData from "../data/skill-info.json";
+import {
+  displayCd,
+  selectLineSkills,
+  skillDescription,
+  type SkillInfo,
+} from "./skill-chips";
 
 // 与 data/combos.json 的 key 一致。
 const OWN_COMBOS = ["策藏", "冰蓬", "策蓬"];
@@ -32,35 +39,45 @@ type QuickRef = {
 
 const QUICKREF = quickrefData as Record<string, QuickRef>;
 
+type SkillInfoFile = {
+  generatedAt?: string;
+  source?: string[];
+  skills?: Record<string, SkillInfo>;
+};
+
+const SKILL_INFO = (skillInfoData as SkillInfoFile).skills ?? {};
+
 function shortText(text: string, max = 62): string {
   const first = (text ?? "").split(/[；。]/)[0].trim();
   return first.length > max ? first.slice(0, max - 1) + "…" : first;
 }
 
-function skillChips(ref: QuickRef, tag: "catch" | "burst" | "defense"): string {
-  const seen = new Set<string>();
-  const skills = ref.skills
-    .filter((s) => s.icon && s.tags.includes(tag))
-    .filter((s) => {
-      if (seen.has(s.name)) return false;
-      seen.add(s.name);
-      return true;
-    })
-    .slice(0, 3);
+function skillChips(
+  ref: QuickRef,
+  tag: "catch" | "burst" | "defense",
+  lineText: string
+): string {
+  // 只显示这一行文字里真正提到的技能；图标顺序跟文字里第一次出现的顺序一致。
+  const skills = selectLineSkills(ref.skills, lineText).filter(
+    (s): s is QuickSkill & { icon: string } => Boolean(s.icon)
+  );
   if (skills.length === 0) return "";
+
   return `<span class="skill-chips">${skills
-    .map(
-      (s) =>
-        `<span class="skill-chip tag-${tag}" tabindex="0" data-skill-name="${escapeHtml(
-          s.name
-        )}" data-skill-cd="${escapeHtml(s.cd)}" data-skill-icon="${escapeHtml(
-          s.icon!
-        )}" data-skill-text="${escapeHtml(
-          s.text
-        )}"><img src="${escapeHtml(s.icon!)}" alt="${escapeHtml(
-          s.name
-        )}" loading="lazy" /><span class="skill-cd">${escapeHtml(s.cd || "CD?")}</span></span>`
-    )
+    .map((s) => {
+      const cd = displayCd(s.cd);
+      return `<span class="skill-chip tag-${tag}" tabindex="0" data-skill-name="${escapeHtml(
+        s.name
+      )}" data-skill-cd="${escapeHtml(s.cd ?? "")}" data-skill-icon="${escapeHtml(
+        s.icon
+      )}" data-skill-text="${escapeHtml(
+        s.text ?? ""
+      )}"><img src="${escapeHtml(s.icon)}" alt="${escapeHtml(
+        s.name
+      )}" loading="lazy" />${
+        cd ? `<span class="skill-cd">${escapeHtml(cd)}</span>` : ""
+      }</span>`;
+    })
     .join("")}</span>`;
 }
 
@@ -82,17 +99,21 @@ function hideSkillTooltip(): void {
 
 function showSkillTooltip(chip: HTMLElement): void {
   const name = chip.dataset.skillName || "";
-  const cd = chip.dataset.skillCd || "CD?";
+  const cd = displayCd(chip.dataset.skillCd);
   const icon = chip.dataset.skillIcon || "";
-  const text = chip.dataset.skillText || "";
+  const fallback = chip.dataset.skillText || "";
+  const desc = skillDescription(
+    { name, cd, text: fallback },
+    SKILL_INFO[name]
+  );
   const el = ensureSkillTooltip();
   el.innerHTML = `<div class="skill-tooltip-icon"><img src="${escapeHtml(
     icon
   )}" alt="${escapeHtml(name)}" /></div><div class="skill-tooltip-body"><div class="skill-tooltip-name">${escapeHtml(
     name
-  )}<span>${escapeHtml(cd)}</span></div><div class="skill-tooltip-text">${escapeHtml(
-    text
-  )}</div></div>`;
+  )}${
+    cd ? `<span>${escapeHtml(cd)}</span>` : ""
+  }</div><div class="skill-tooltip-text">${escapeHtml(desc)}</div></div>`;
   el.hidden = false;
 
   const rect = chip.getBoundingClientRect();
@@ -122,9 +143,9 @@ function quickRefCard(name: string): string {
     )}：暂无简表，展开完整攻略查看。</div></div>`;
   }
   const line = (label: string, text: string, tag: "catch" | "burst" | "defense") =>
-    `<div class="qr-line"><span class="qr-label qr-${tag}">${label}</span><span class="qr-text">${escapeHtml(
+    `<div class="qr-line"><span class="qr-label qr-${tag}">${label}</span><div class="qr-main"><span class="qr-text">${escapeHtml(
       shortText(text, 66)
-    )}</span>${skillChips(ref, tag)}</div>`;
+    )}</span>${skillChips(ref, tag, text)}</div></div>`;
   return `<div class="qr">
     <div class="qr-head"><span class="qr-name">${escapeHtml(name)}</span><span class="qr-role">${escapeHtml(
     ref.role

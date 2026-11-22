@@ -160,15 +160,21 @@ html, body { margin: 0; background: transparent; overflow: hidden; }
 .qr-catch { color: #8fe0a8; }
 .qr-burst { color: #ffb86b; }
 .qr-defense { color: #8ecbff; }
-.qr-text {
+.qr-main {
   flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.qr-text {
   min-width: 0;
   color: #c8d1df;
   font-size: 10.5px;
   line-height: 1.45;
 }
 .qr-empty-text { color: #7f8794; font-size: 10.5px; line-height: 1.45; }
-.skill-chips { display: inline-flex; flex-wrap: wrap; gap: 3px; flex: 0 0 auto; }
+.skill-chips { display: flex; flex-wrap: wrap; gap: 3px; }
 .skill-chip {
   display: inline-flex;
   align-items: center;

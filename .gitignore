@@ -8,3 +8,6 @@ src-tauri/gen/
 
 __pycache__/
 *.pyc
+
+# 官方技能表原始缓存（由 tools/build-skill-info.mjs 下载）
+tools/.cache/

@@ -67,6 +67,63 @@
           "burst"
         ],
         "text": "松舍问霞 15s（20尺重击）【旧·待复核】"
+      },
+      {
+        "name": "云飞玉皇",
+        "cd": "",
+        "icon": "/skills/2370.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "莺鸣柳",
+        "cd": "",
+        "icon": "/skills/2388.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "泉凝月",
+        "cd": "",
+        "icon": "/skills/2391.png",
+        "tags": [
+          "catch",
+          "defense"
+        ],
+        "text": ""
+      },
+      {
+        "name": "云栖松",
+        "cd": "",
+        "icon": "/skills/2364.png",
+        "tags": [
+          "catch",
+          "defense"
+        ],
+        "text": ""
+      },
+      {
+        "name": "山岳乘风",
+        "cd": "",
+        "icon": "/skills/20066.png",
+        "tags": [
+          "catch",
+          "defense"
+        ],
+        "text": ""
+      },
+      {
+        "name": "剑锋百锻",
+        "cd": "",
+        "icon": "/skills/13376.png",
+        "tags": [
+          "defense"
+        ],
+        "text": ""
       }
     ]
   },
@@ -134,6 +191,44 @@
           "defense"
         ],
         "text": "啸如虎 80s（血<40%免死10s）【旧·待复核】"
+      },
+      {
+        "name": "龙牙",
+        "cd": "",
+        "icon": "/skills/637.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "撼如雷",
+        "cd": "",
+        "icon": "/skills/635.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "御",
+        "cd": "",
+        "icon": "/skills/1454.png",
+        "tags": [
+          "catch",
+          "defense"
+        ],
+        "text": ""
+      },
+      {
+        "name": "灭",
+        "cd": "",
+        "icon": "/skills/636.png",
+        "tags": [
+          "catch",
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -194,6 +289,25 @@
           "defense"
         ],
         "text": "西楚悲歌 基础调息+10s·2层充能（攻击+30%/12s）【苍】"
+      },
+      {
+        "name": "项王击鼎",
+        "cd": "",
+        "icon": "/skills/8411.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "封渊震煞",
+        "cd": "",
+        "icon": "/skills/8637.png",
+        "tags": [
+          "catch",
+          "defense"
+        ],
+        "text": ""
       }
     ]
   },
@@ -271,6 +385,24 @@
           "catch"
         ],
         "text": "大道无术 定身2–6s、8尺（旧·待复核）"
+      },
+      {
+        "name": "人剑合一",
+        "cd": "",
+        "icon": "/skills/335.png",
+        "tags": [
+          "catch"
+        ],
+        "text": ""
+      },
+      {
+        "name": "坐忘无我",
+        "cd": "",
+        "icon": "/skills/620.png",
+        "tags": [
+          "defense"
+        ],
+        "text": ""
       }
     ]
   },
@@ -346,6 +478,24 @@
           "catch"
         ],
         "text": "撼地 20s（5尺5目标眩晕3s）【旧·待复核】"
+      },
+      {
+        "name": "盾飞",
+        "cd": "",
+        "icon": "/skills/6344.png",
+        "tags": [
+          "catch"
+        ],
+        "text": ""
+      },
+      {
+        "name": "绝刀",
+        "cd": "",
+        "icon": "/skills/6317.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -404,6 +554,25 @@
           "catch"
         ],
         "text": "驰风八步 亘绝改充能、+100%御劲4s；曳引二段拉人定身2s（苍）"
+      },
+      {
+        "name": "灭影追风",
+        "cd": "",
+        "icon": "/skills/17576.png",
+        "tags": [
+          "burst",
+          "defense"
+        ],
+        "text": ""
+      },
+      {
+        "name": "孤锋破浪",
+        "cd": "",
+        "icon": "/skills/17575.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -525,6 +694,24 @@
           "catch"
         ],
         "text": "龙跃于渊 基础调息+8s（锁足2s+灼烧，苍生上调）【苍】"
+      },
+      {
+        "name": "亢龙有悔",
+        "cd": "",
+        "icon": "/skills/4900.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "酒中仙",
+        "cd": "",
+        "icon": "/skills/4892.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -599,6 +786,15 @@
           "catch"
         ],
         "text": "定波砥澜 撑伞50%减伤+反击击倒5s（旧·待复核）"
+      },
+      {
+        "name": "碧海逍遥",
+        "cd": "",
+        "icon": "/skills/10842.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -683,6 +879,15 @@
           "catch"
         ],
         "text": "厥阴指 4s封内+自身伤害+15%/8s（苍）"
+      },
+      {
+        "name": "乱洒青荷",
+        "cd": "",
+        "icon": "/skills/3001.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -761,6 +966,24 @@
           "catch"
         ],
         "text": "紫气东来 固本-18s（基础CD暂缺，苍）"
+      },
+      {
+        "name": "六合独尊",
+        "cd": "",
+        "icon": "/skills/624.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "坐忘无我",
+        "cd": "",
+        "icon": "/skills/620.png",
+        "tags": [
+          "defense"
+        ],
+        "text": ""
       }
     ]
   },
@@ -847,6 +1070,15 @@
           "catch"
         ],
         "text": "诡面埋伏 30神机/持续10s（1.5s启动，沉默+禁疗3s）【苍】"
+      },
+      {
+        "name": "惊鸿游龙",
+        "cd": "",
+        "icon": "/skills/3195.png",
+        "tags": [
+          "defense"
+        ],
+        "text": ""
       }
     ]
   },
@@ -921,6 +1153,60 @@
           "catch"
         ],
         "text": "雾海萦空 二段叠3–5层雾渺（7层=沉默5s）【苍】"
+      },
+      {
+        "name": "破穴",
+        "cd": "",
+        "icon": "/skills/22819.png",
+        "tags": [
+          "catch"
+        ],
+        "text": ""
+      },
+      {
+        "name": "引窍",
+        "cd": "",
+        "icon": "/skills/22820.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "劈风令",
+        "cd": "",
+        "icon": "/skills/22813.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "抟风令",
+        "cd": "",
+        "icon": "/skills/22814.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "经脉循行",
+        "cd": "",
+        "icon": "/skills/22818.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "风流云散",
+        "cd": "",
+        "icon": "/skills/22807.png",
+        "tags": [
+          "defense"
+        ],
+        "text": ""
       }
     ]
   },
@@ -997,6 +1283,43 @@
           "catch"
         ],
         "text": "杀星在尾 对受控目标+60%【旧·待复核】"
+      },
+      {
+        "name": "兵主逆",
+        "cd": "",
+        "icon": "/skills/13861.png",
+        "tags": [
+          "catch"
+        ],
+        "text": ""
+      },
+      {
+        "name": "往者定",
+        "cd": "",
+        "icon": "/skills/13863.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "起卦",
+        "cd": "",
+        "icon": "/skills/13867.png",
+        "tags": [
+          "catch",
+          "defense"
+        ],
+        "text": ""
+      },
+      {
+        "name": "鬼星开穴",
+        "cd": "",
+        "icon": "/skills/13872.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -1081,6 +1404,15 @@
           "defense"
         ],
         "text": "蟾噬 60s（吞队友保护4s，苍）"
+      },
+      {
+        "name": "百足",
+        "cd": "",
+        "icon": "/skills/2786.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -1162,6 +1494,24 @@
           "catch"
         ],
         "text": "鸟翔碧空 浮空8s（二段侧身免控，旧·待复核）"
+      },
+      {
+        "name": "追命箭",
+        "cd": "",
+        "icon": "/skills/3177.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "心无旁骛",
+        "cd": "",
+        "icon": "/skills/3222.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -1246,6 +1596,15 @@
           "catch"
         ],
         "text": "雷霆震怒 缠竹+30s/眩晕4s（苍）"
+      },
+      {
+        "name": "江海凝光",
+        "cd": "",
+        "icon": "/skills/1501.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -1373,6 +1732,15 @@
           "catch"
         ],
         "text": "腾云 2层充能（腾驾；恐惧或绊风眩晕）【苍+旧】"
+      },
+      {
+        "name": "聚势摧霆",
+        "cd": "",
+        "icon": "/skills/24423.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -1447,6 +1815,15 @@
         "icon": "/skills/7155.png",
         "tags": [],
         "text": "井仪 驱散惩罚每层2s无法运功，至多6s【苍】"
+      },
+      {
+        "name": "疏影横斜",
+        "cd": "",
+        "icon": "/skills/7066.png",
+        "tags": [
+          "defense"
+        ],
+        "text": ""
       }
     ]
   },
@@ -1615,6 +1992,15 @@
           "catch"
         ],
         "text": "归园 4s/关人（受控或被缴械可用，旧）"
+      },
+      {
+        "name": "听风吹雪",
+        "cd": "",
+        "icon": "/skills/2998.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
       }
     ]
   },
@@ -1871,6 +2257,44 @@
         "icon": "/skills/7058.png",
         "tags": [],
         "text": "杯水留影 复活30s（假战复，旧）"
+      },
+      {
+        "name": "宫",
+        "cd": "",
+        "icon": "/skills/7178.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "角",
+        "cd": "",
+        "icon": "/skills/7176.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "商",
+        "cd": "",
+        "icon": "/skills/7172.png",
+        "tags": [
+          "burst"
+        ],
+        "text": ""
+      },
+      {
+        "name": "羽",
+        "cd": "",
+        "icon": "/skills/7175.png",
+        "tags": [
+          "catch",
+          "burst",
+          "defense"
+        ],
+        "text": ""
       }
     ]
   }
