@@ -6,3 +6,4 @@ try {
 } finally {
   Pop-Location
 }
+exit $LASTEXITCODE
