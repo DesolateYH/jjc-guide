@@ -57,8 +57,24 @@ C:\Users\DesolateYH\orca\projects\jjc-guide\dist
 ```
 
 `npm run build` 现在会同时生成 NSIS 安装包和免安装便携版。便携版目录内包含
-`jjc-guide.exe`、`data/`、`WebView2Loader.dll` 和 `README.txt`，整个目录可以
-直接拷贝到别的 Windows 机器运行（目标机需要 WebView2 Runtime）。
+`jjc-guide.exe`、`data/`、`WebView2Loader.dll`、`README.txt` 和
+`portable.marker`，整个目录可以直接拷贝到别的 Windows 机器运行（目标机需要
+WebView2 Runtime）。
+
+## 自动更新相关构建
+
+- 本机 `npm run build` 使用 `src-tauri/tauri.conf.json`，不会启用
+  `createUpdaterArtifacts`，因此只产出普通 NSIS 安装包和便携版，不生成
+  updater 的 `.sig` 文件。自动更新产物由 CI 的 `release` workflow 使用
+  `src-tauri/tauri.release.conf.json`（`createUpdaterArtifacts: true`、
+  `targets: ["nsis"]`）构建。
+- 便携版由 `tools/package-portable.ps1` 生成，目录中必须包含
+  `portable.marker` 标记文件。应用通过 exe 同目录是否存在该文件判断便携版；
+  NSIS 安装版不会包含它。不要删除或漏打包该标记。
+- 更新签名私钥不在仓库内。本机测试更新流程时，请在仓库外单独生成测试密钥
+  （例如 `npx tauri signer generate -w ~/.tauri/jjc-guide-updater-test.key`），
+  只用于本地测试配置；不要使用正式更新私钥，也不要把私钥或密码提交、打包进
+  仓库。正式发布流程见 `docs/auto-update.md`。
 
 ## 开发模式
 
