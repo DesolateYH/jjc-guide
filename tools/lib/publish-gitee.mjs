@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { basename } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { normalizeVersion } from "./version.mjs";
 import { buildLatestJson } from "./latest-json.mjs";
 import {
@@ -14,6 +14,21 @@ import {
   releaseByTagUrl,
   releaseUrl,
 } from "./gitee.mjs";
+
+export function selectSetupArtifact(artifactsDir, version) {
+  const setupPath = join(artifactsDir, `jjc-guide_${version}_x64-setup.exe`);
+  if (!existsSync(setupPath)) throw new Error(`未找到安装包: ${setupPath}`);
+  return setupPath;
+}
+
+export function assertSignatureVersion(sigPath, version) {
+  const decoded = Buffer.from(readFileSync(sigPath, "utf8"), "base64").toString(
+    "utf8"
+  );
+  if (!decoded.includes(`version:${version}`)) {
+    throw new Error("签名版本与发布版本不一致");
+  }
+}
 
 async function expectJson(res, label) {
   if (!res.ok) {
@@ -80,6 +95,7 @@ export async function publishRelease({
   target = "master",
 }) {
   const normalized = normalizeVersion(version);
+  assertSignatureVersion(sigPath, normalized);
   const tag = `v${normalized}`;
   let release = await findRelease(fetchImpl, owner, repo, tag);
 

@@ -1,16 +1,6 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import { normalizeVersion } from "./lib/version.mjs";
-import { publishRelease } from "./lib/publish-gitee.mjs";
-
-function findSetup(artifactsDir, version) {
-  const files = readdirSync(artifactsDir);
-  const match =
-    files.find((name) => name.endsWith("_x64-setup.exe") && name.includes(version)) ??
-    files.find((name) => name.endsWith("_x64-setup.exe"));
-  if (!match) throw new Error(`未找到安装包: ${artifactsDir}`);
-  return join(artifactsDir, match);
-}
+import { publishRelease, selectSetupArtifact } from "./lib/publish-gitee.mjs";
 
 async function main() {
   const token = process.env.GITEE_TOKEN;
@@ -21,7 +11,7 @@ async function main() {
   );
   const artifactsDir =
     process.env.ARTIFACTS_DIR || "src-tauri/target/release/bundle/nsis";
-  const setupPath = findSetup(artifactsDir, version);
+  const setupPath = selectSetupArtifact(artifactsDir, version);
   const sigPath = `${setupPath}.sig`;
   const portablePath =
     process.env.PORTABLE_ZIP || `dist-portable/jjc-guide_${version}_portable.zip`;
