@@ -40,12 +40,13 @@ GitHub Actions 构建 → Gitee 公开仓库 → app 只访问 Gitee。
 - 生成密钥（只需一次）：
 
   ```powershell
-  npx tauri signer generate -w ~/.tauri/jjc-guide-updater.key
+  npx tauri signer generate -w "$env:USERPROFILE\.tauri\jjc-guide-updater.key"
   ```
 
-  Windows 下实际路径通常是
+  PowerShell 会把 `$env:USERPROFILE` 展开为当前用户目录；Windows 下实际路径通常是
   `C:\Users\<用户名>\.tauri\jjc-guide-updater.key`，公钥在同目录的
-  `jjc-guide-updater.key.pub`。
+  `jjc-guide-updater.key.pub`。不要把用户目录写成 `~`：PowerShell 不会为原生命令参数
+  展开 `~`，密钥会落到当前目录下的同名目录中。
 
 - 将公钥内容写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`。
 - 在 GitHub Secrets 中添加：
@@ -81,7 +82,7 @@ GitHub Actions 构建 → Gitee 公开仓库 → app 只访问 Gitee。
      ```
 
    - 用未登录的 `curl` 确认安装包 URL 可下载。
-5. 发布失败时优先重跑同一 tag 的 workflow（适合 token、网络等临时失败）；如果必须修改代码，应先修复并重新打 tag（或发布更高版本），不要手工伪造 `latest.json` 的版本信息。脚本会复用同名 Release，并替换同名附件。
+5. 发布失败时优先重跑同一 tag 的 workflow（适合 token、网络等临时失败）；如果必须修改代码，应先修复，再删除并重新推送 tag（或直接发布更高 patch 版本），不要手工伪造 `latest.json` 的版本信息。脚本会复用同名 Release，并替换同名附件。
 
 > 首次从 0.1.0 升级：已发布的 0.1.0 安装包不含 updater，无法自动更新，必须手动安装一次 0.1.1；从 0.1.1 起自动更新生效。
 
@@ -141,5 +142,5 @@ Tauri updater 会拒绝签名不匹配的包。确认：
 
 ### 发布失败或附件不完整
 
-- 失败发生在 `latest.json` 更新之前时，旧版本客户端不受影响；Gitee 上可能留下不完整的 Release。临时失败重跑同一 tag 的 workflow 即可（同名附件会被替换）；若需修改代码，则应重新打 tag 或发布更高版本。
+- 失败发生在 `latest.json` 更新之前时，旧版本客户端不受影响；Gitee 上可能留下不完整的 Release。临时失败重跑同一 tag 的 workflow 即可（同名附件会被替换）；若需修改代码，则应删除并重新推送 tag，或发布更高 patch 版本。
 - 检查 `GITEE_TOKEN` 是否有效、是否有 `projects` 权限，以及 token 是否已过期。

@@ -72,7 +72,7 @@ WebView2 Runtime）。
   `portable.marker` 标记文件。应用通过 exe 同目录是否存在该文件判断便携版；
   NSIS 安装版不会包含它。不要删除或漏打包该标记。
 - 更新签名私钥不在仓库内。本机测试更新流程时，请在仓库外单独生成测试密钥
-  （例如 `npx tauri signer generate -w ~/.tauri/jjc-guide-updater-test.key`），
+  （例如 `npx tauri signer generate -w "$env:USERPROFILE\.tauri\jjc-guide-updater-test.key"`），
   只用于本地测试配置；不要使用正式更新私钥，也不要把私钥或密码提交、打包进
   仓库。正式发布流程见 `docs/auto-update.md`。
 
