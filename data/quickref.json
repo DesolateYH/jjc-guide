@@ -180,14 +180,14 @@
       },
       {
         "name": "楚河汉界",
-        "cd": "8s",
+        "cd": "CD?",
         "icon": "/skills/8453.png",
         "tags": [],
         "text": "楚河汉界 内置8s（风墙隔断；烽河-10s调息）【旧·待复核】"
       },
       {
         "name": "西楚悲歌",
-        "cd": "10s",
+        "cd": "CD?",
         "icon": "/skills/8631.png",
         "tags": [
           "burst",
@@ -206,7 +206,7 @@
     "skills": [
       {
         "name": "转乾坤",
-        "cd": "6s",
+        "cd": "100s",
         "icon": "/skills/1452.png",
         "tags": [
           "defense",
@@ -226,7 +226,7 @@
       },
       {
         "name": "生太极",
-        "cd": "2s",
+        "cd": "CD?",
         "icon": "/skills/1448.png",
         "tags": [
           "defense",
@@ -236,7 +236,7 @@
       },
       {
         "name": "剑飞惊天",
-        "cd": "5s",
+        "cd": "CD?",
         "icon": "/skills/623.png",
         "tags": [
           "catch"
@@ -245,7 +245,7 @@
       },
       {
         "name": "八荒归元",
-        "cd": "3s",
+        "cd": "CD?",
         "icon": "/skills/2927.png",
         "tags": [
           "burst"
@@ -254,7 +254,7 @@
       },
       {
         "name": "紫气东来",
-        "cd": "8s",
+        "cd": "CD?",
         "icon": "/skills/2933.png",
         "tags": [
           "burst",
@@ -264,7 +264,7 @@
       },
       {
         "name": "大道无术",
-        "cd": "6s",
+        "cd": "CD?",
         "icon": "/skills/629.png",
         "tags": [
           "burst",
@@ -366,7 +366,7 @@
       },
       {
         "name": "定风凝云",
-        "cd": "8s",
+        "cd": "30s",
         "icon": "/skills/17696.png",
         "tags": [
           "defense",
@@ -376,7 +376,7 @@
       },
       {
         "name": "缴械",
-        "cd": "5s",
+        "cd": "CD?",
         "icon": "/skills/17581.png",
         "tags": [
           "catch"
@@ -385,7 +385,7 @@
       },
       {
         "name": "万隙一斩",
-        "cd": "2s",
+        "cd": "CD?",
         "icon": "/skills/28316.png",
         "tags": [
           "burst",
@@ -395,7 +395,7 @@
       },
       {
         "name": "驰风八步",
-        "cd": "4s",
+        "cd": "CD?",
         "icon": "/skills/17578.png",
         "tags": [
           "defense",
@@ -404,8 +404,8 @@
         "text": "驰风八步 亘绝改充能、+100%御劲4s；曳引二段拉人定身2s（苍）"
       },
       {
-        "name": "凝云8s/驰风3s免控可插游风真空（旧·待复核）",
-        "cd": "8s",
+        "name": "凝云8s",
+        "cd": "CD?",
         "icon": "/skills/17696.png",
         "tags": [
           "defense",
@@ -424,7 +424,7 @@
     "skills": [
       {
         "name": "怖畏暗刑缴械",
-        "cd": "4s",
+        "cd": "CD?",
         "icon": "/skills/3794.png",
         "tags": [
           "catch"
@@ -433,7 +433,7 @@
       },
       {
         "name": "如意法",
-        "cd": "3s",
+        "cd": "CD暂缺",
         "icon": "/skills/4175.png",
         "tags": [
           "defense"
@@ -468,8 +468,8 @@
         "text": "贪魔体 5s/减伤80%+免控（旧·待复核；苍生加灼业焚心/秽身浴露）"
       },
       {
-        "name": "生死劫眩晕5s·月破2s·魂锁7–8s（旧·待复核）",
-        "cd": "5s",
+        "name": "生死劫眩晕5s",
+        "cd": "CD?",
         "icon": "/skills/3867.png",
         "tags": [
           "burst",
@@ -528,7 +528,7 @@
       },
       {
         "name": "龙跃于渊",
-        "cd": "8s",
+        "cd": "CD?",
         "icon": "/skills/4899.png",
         "tags": [],
         "text": "龙跃于渊 基础调息+8s（锁足2s+灼烧，苍生上调）【苍】"
@@ -554,7 +554,7 @@
       },
       {
         "name": "飞倾列缺",
-        "cd": "3s",
+        "cd": "CD?",
         "icon": "/skills/14113.png",
         "tags": [
           "catch"
@@ -581,7 +581,7 @@
       },
       {
         "name": "乘龙",
-        "cd": "8s",
+        "cd": "CD?",
         "icon": "/skills/10837.png",
         "tags": [
           "defense"
@@ -589,7 +589,7 @@
         "text": "乘龙 浮游后8s免控+60%加速（苍）"
       },
       {
-        "name": "横绝（横爵）双风车",
+        "name": "横绝",
         "cd": "40s",
         "icon": "/skills/10751.png",
         "tags": [
@@ -599,7 +599,7 @@
       },
       {
         "name": "定波砥澜",
-        "cd": "5s",
+        "cd": "CD?",
         "icon": "/skills/10759.png",
         "tags": [
           "defense",
@@ -666,7 +666,7 @@
       },
       {
         "name": "洛川神韵",
-        "cd": "10s",
+        "cd": "CD?",
         "icon": "/skills/14146.png",
         "tags": [],
         "text": "洛川神韵 连线10s/超12尺炸4s封招（苍）"
@@ -700,7 +700,7 @@
     "skills": [
       {
         "name": "镇山河",
-        "cd": "8s",
+        "cd": "240s",
         "icon": "/skills/1453.png",
         "tags": [
           "defense",
@@ -710,7 +710,7 @@
       },
       {
         "name": "生太极",
-        "cd": "24s",
+        "cd": "10s",
         "icon": "/skills/1448.png",
         "tags": [
           "defense",
@@ -730,7 +730,7 @@
       },
       {
         "name": "八卦洞玄",
-        "cd": "3.5s",
+        "cd": "CD?",
         "icon": "/skills/1441.png",
         "tags": [
           "burst",
@@ -740,7 +740,7 @@
       },
       {
         "name": "九转归一",
-        "cd": "3s",
+        "cd": "CD暂缺",
         "icon": "/skills/616.png",
         "tags": [
           "burst",
@@ -750,7 +750,7 @@
       },
       {
         "name": "五方行尽",
-        "cd": "3s",
+        "cd": "CD暂缺",
         "icon": "/skills/1440.png",
         "tags": [
           "catch"
@@ -759,7 +759,7 @@
       },
       {
         "name": "紫气东来",
-        "cd": "18s",
+        "cd": "CD暂缺",
         "icon": "/skills/2933.png",
         "tags": [
           "burst",
@@ -846,7 +846,7 @@
       },
       {
         "name": "诡面埋伏",
-        "cd": "10s",
+        "cd": "CD?",
         "icon": "/skills/14135.png",
         "tags": [
           "catch"
@@ -902,8 +902,8 @@
         "text": "风徊絮转 23s（4s标记，破穴/抟风返CD）【苍】"
       },
       {
-        "name": "大风约39s/小风26–27s/团风约45s【苍·体服待复核】",
-        "cd": "39s",
+        "name": "大风约39s",
+        "cd": "CD?",
         "icon": null,
         "tags": [
           "burst",
@@ -929,7 +929,7 @@
       },
       {
         "name": "雾海萦空",
-        "cd": "5s",
+        "cd": "CD?",
         "icon": "/skills/22811.png",
         "tags": [
           "burst",
@@ -987,14 +987,14 @@
       },
       {
         "name": "踏斗",
-        "cd": "8s",
+        "cd": "CD?",
         "icon": "/skills/14019.png",
         "tags": [],
         "text": "踏斗 天斗旋8s充能×3；灯撞15尺+4s眩晕【苍】"
       },
       {
         "name": "鸿蒙天禁",
-        "cd": "6s",
+        "cd": "CD?",
         "icon": "/skills/13878.png",
         "tags": [
           "catch"
@@ -1003,7 +1003,7 @@
       },
       {
         "name": "杀星在尾",
-        "cd": "",
+        "cd": "CD?",
         "icon": "/skills/14059.png",
         "tags": [
           "burst",
@@ -1061,7 +1061,7 @@
       },
       {
         "name": "疑蟾",
-        "cd": "16s",
+        "cd": "CD?",
         "icon": "/skills/25009.png",
         "tags": [
           "burst",
@@ -1071,7 +1071,7 @@
       },
       {
         "name": "幻蛊",
-        "cd": "5s",
+        "cd": "CD?",
         "icon": "/skills/2780.png",
         "tags": [
           "catch"
@@ -1124,7 +1124,7 @@
       },
       {
         "name": "惊鸿游龙",
-        "cd": "",
+        "cd": "CD?",
         "icon": "/skills/3195.png",
         "tags": [
           "defense",
@@ -1134,7 +1134,7 @@
       },
       {
         "name": "雷动九天",
-        "cd": "5s",
+        "cd": "CD暂缺",
         "icon": "/skills/3241.png",
         "tags": [
           "burst",
@@ -1144,7 +1144,7 @@
       },
       {
         "name": "凝形逐踪",
-        "cd": "8s",
+        "cd": "CD?",
         "icon": "/skills/17177.png",
         "tags": [
           "burst"
@@ -1153,21 +1153,21 @@
       },
       {
         "name": "荆天棘地",
-        "cd": "8s",
+        "cd": "CD?",
         "icon": "/skills/3198.png",
         "tags": [],
         "text": "荆天棘地 持续8s/13尺（外功命中-100%递减10%/s，苍）"
       },
       {
         "name": "梅花针",
-        "cd": "4s",
+        "cd": "CD?",
         "icon": "/skills/3174.png",
         "tags": [],
         "text": "梅花针 封招4s+易伤10%（苍）"
       },
       {
         "name": "鸟翔碧空",
-        "cd": "8s",
+        "cd": "CD?",
         "icon": "/skills/3201.png",
         "tags": [
           "defense",
@@ -1215,7 +1215,7 @@
       },
       {
         "name": "水榭花盈",
-        "cd": "10s",
+        "cd": "CD?",
         "icon": "/skills/902.png",
         "tags": [
           "burst",
@@ -1226,7 +1226,7 @@
       },
       {
         "name": "天地低昂",
-        "cd": "10s",
+        "cd": "CD?",
         "icon": "/skills/1498.png",
         "tags": [
           "defense"
@@ -1235,7 +1235,7 @@
       },
       {
         "name": "冥泽",
-        "cd": "45秒",
+        "cd": "2分45秒",
         "icon": "/skills/2955.png",
         "tags": [
           "defense"
@@ -1244,7 +1244,7 @@
       },
       {
         "name": "剑心通明",
-        "cd": "5s",
+        "cd": "CD?",
         "icon": "/skills/901.png",
         "tags": [
           "catch"
@@ -1253,7 +1253,7 @@
       },
       {
         "name": "雷霆震怒",
-        "cd": "30s",
+        "cd": "CD?",
         "icon": "/skills/18143.png",
         "tags": [
           "catch"
@@ -1300,8 +1300,8 @@
         "text": "当金 4s＋且待时休 4s（结束时按子叶层数结算当金伤害）（苍）"
       },
       {
-        "name": "沾衣刀节奏：16s一波，不等折枝25s（苍）",
-        "cd": "16s",
+        "name": "沾衣刀节奏",
+        "cd": "CD?",
         "icon": "/skills/15408.png",
         "tags": [
           "burst",
@@ -1375,21 +1375,21 @@
       },
       {
         "name": "汇灵合契大马",
-        "cd": "15s",
+        "cd": "CD?",
         "icon": "/skills/19590.png",
         "tags": [],
         "text": "汇灵合契大马 持续15s（前3s无敌，通灵每印+8s）【苍+旧】"
       },
       {
         "name": "游雾乘云小马",
-        "cd": "50s",
+        "cd": "CD?",
         "icon": "/skills/20316.png",
         "tags": [],
         "text": "游雾乘云小马 1豆上马/4豆上大马（片羽固定50s一波）【旧·待复核】"
       },
       {
         "name": "腾云",
-        "cd": "",
+        "cd": "CD?",
         "icon": "/skills/19594.png",
         "tags": [],
         "text": "腾云 2层充能（腾驾；恐惧或绊风眩晕）【苍+旧】"
@@ -1404,8 +1404,8 @@
     "defense": "鸾羽（替青霄）8s免控并-40%伤害；青霄旧版8s免控+30%减伤；忘弦笑傲70%减伤；莲魄20%气血盾；疏影横斜解控+位移；云生平摊、笑傲隔断；捣衣免缴械与无法运功。",
     "skills": [
       {
-        "name": "鸾羽（替青霄飞羽）40s（8s免控，受伤-40%）【苍】",
-        "cd": "40s",
+        "name": "鸾羽",
+        "cd": "CD?",
         "icon": "/skills/7078.png",
         "tags": [
           "defense",
@@ -1434,7 +1434,7 @@
       },
       {
         "name": "笑傲光阴",
-        "cd": "",
+        "cd": "CD?",
         "icon": "/skills/7068.png",
         "tags": [
           "defense",
@@ -1444,7 +1444,7 @@
       },
       {
         "name": "江逐月天",
-        "cd": "3s",
+        "cd": "CD?",
         "icon": "/skills/7060.png",
         "tags": [
           "burst",
@@ -1454,7 +1454,7 @@
       },
       {
         "name": "平沙落雁",
-        "cd": "2s",
+        "cd": "CD?",
         "icon": "/skills/7055.png",
         "tags": [
           "catch"
@@ -1463,7 +1463,7 @@
       },
       {
         "name": "井仪",
-        "cd": "2s",
+        "cd": "CD?",
         "icon": "/skills/7155.png",
         "tags": [],
         "text": "井仪 驱散惩罚每层2s无法运功，至多6s【苍】"
@@ -1525,7 +1525,7 @@
       },
       {
         "name": "孔雀引",
-        "cd": "2s",
+        "cd": "CD暂缺",
         "icon": "/skills/17708.png",
         "tags": [
           "burst",
@@ -1535,7 +1535,7 @@
         "text": "孔雀引 免控2s/展屏50%盾+40%减伤6s（CD暂缺，苍）"
       },
       {
-        "name": "噬蛊（灵蛊）",
+        "name": "噬蛊",
         "cd": "30s",
         "icon": "/skills/9564.png",
         "tags": [],
@@ -1543,7 +1543,7 @@
       },
       {
         "name": "圣手织天",
-        "cd": "2s",
+        "cd": "CD暂缺",
         "icon": "/skills/3028.png",
         "tags": [
           "burst",
@@ -1572,7 +1572,7 @@
       },
       {
         "name": "太阴指",
-        "cd": "17s",
+        "cd": "CD?",
         "icon": "/skills/1515.png",
         "tags": [
           "catch"
@@ -1581,7 +1581,7 @@
       },
       {
         "name": "水月无间",
-        "cd": "6s",
+        "cd": "CD暂缺",
         "icon": "/skills/1522.png",
         "tags": [
           "defense",
@@ -1600,7 +1600,7 @@
       },
       {
         "name": "折叶笼花",
-        "cd": "12s",
+        "cd": "CD?",
         "icon": "/skills/16602.png",
         "tags": [
           "burst",
@@ -1611,7 +1611,7 @@
       },
       {
         "name": "大针",
-        "cd": "6s",
+        "cd": "CD?",
         "icon": "/skills/14148.png",
         "tags": [
           "burst"
@@ -1697,7 +1697,7 @@
       },
       {
         "name": "风袖低昂",
-        "cd": "13s",
+        "cd": "CD?",
         "icon": "/skills/1507.png",
         "tags": [
           "burst",
@@ -1821,7 +1821,7 @@
     "skills": [
       {
         "name": "疏影横斜",
-        "cd": "5s",
+        "cd": "CD暂缺",
         "icon": "/skills/7066.png",
         "tags": [
           "defense"
@@ -1830,7 +1830,7 @@
       },
       {
         "name": "青霄飞羽",
-        "cd": "6s",
+        "cd": "CD?",
         "icon": "/skills/7078.png",
         "tags": [
           "defense"
@@ -1839,7 +1839,7 @@
       },
       {
         "name": "孤影化双",
-        "cd": "7s",
+        "cd": "CD?",
         "icon": "/skills/7052.png",
         "tags": [
           "burst",
@@ -1888,7 +1888,7 @@
       },
       {
         "name": "杯水留影",
-        "cd": "30s",
+        "cd": "CD?",
         "icon": "/skills/7058.png",
         "tags": [],
         "text": "杯水留影 复活30s（假战复，旧）"
