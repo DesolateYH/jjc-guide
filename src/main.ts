@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./overlay.css";
+import { initAutoUpdate } from "./update";
 import { renderCard, renderPicker, whenClassIconsReady } from "./ui";
 
 const root = document.getElementById("app")!;
@@ -11,12 +12,14 @@ root.innerHTML = `<div class="overlay">
   <div class="dragbar" data-tauri-drag-region>
     <span class="dragbar-title" data-tauri-drag-region>JJC 攻略助手</span>
     <div class="dragbar-actions">
+      <button id="update" class="collapse-btn update-btn" type="button" title="检查更新" aria-label="检查更新" hidden>↑</button>
       <button id="fontsize" class="collapse-btn font-btn" type="button" title="字体大小：标准" aria-label="调整字体大小">A</button>
       <button id="collapse" class="collapse-btn" type="button" title="折叠" aria-label="折叠面板" aria-expanded="true">−</button>
       <button id="close" class="collapse-btn close-btn" type="button" title="关闭" aria-label="关闭攻略助手">×</button>
     </div>
   </div>
   <div class="overlay-body" id="overlay-body">
+    <div id="update-panel" class="update-panel" hidden aria-live="polite"></div>
     <div id="picker"></div>
     <div id="card"></div>
   </div>
@@ -98,6 +101,8 @@ void whenClassIconsReady().then(renderCurrent);
     applyFont();
   }
 })();
+
+void initAutoUpdate();
 
 (async () => {
   const cfg: any = await invoke("get_config");

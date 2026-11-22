@@ -47,6 +47,49 @@ html, body { margin: 0; background: transparent; overflow: hidden; }
 .overlay.collapsed .overlay-body { display: none; }
 .overlay.collapsed .dragbar { margin-bottom: 0; }
 
+.update-btn { width: 24px; font-size: 12px; font-weight: 700; color: #ffd479; }
+.update-btn[hidden] { display: none; }
+.update-panel {
+  margin: 0 0 8px;
+  padding: 8px;
+  background: rgba(18, 20, 26, .94);
+  border: 1px solid rgba(255, 212, 121, .38);
+  border-radius: 8px;
+  color: #e7ebf2;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.update-panel[hidden] { display: none; }
+.update-title { color: #ffd479; font-weight: 700; }
+.update-notes { margin-top: 4px; color: #b9c3d2; white-space: pre-wrap; }
+.update-hint { margin-top: 3px; color: #9aa0aa; font-size: 10px; }
+.update-error { margin-top: 4px; color: #ff9e64; }
+.update-progress {
+  height: 5px;
+  margin-top: 6px;
+  background: rgba(255, 255, 255, .1);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.update-progress-fill {
+  height: 100%;
+  background: #8ecbff;
+  transition: width .15s linear;
+}
+.update-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.update-actions button {
+  padding: 3px 8px;
+  background: rgba(58, 110, 165, .5);
+  color: #cfe4ff;
+  border: 1px solid rgba(142, 203, 255, .3);
+  border-radius: 4px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.update-actions button:hover { background: rgba(58, 110, 165, .75); }
+.overlay .update-panel { font-size: calc(11px * var(--font-scale)); }
+.overlay .update-actions button { font-size: calc(11px * var(--font-scale)); }
+
 .panel {
   background: rgba(18, 20, 26, .88);
   color: #eaeaea;
