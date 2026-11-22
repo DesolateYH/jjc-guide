@@ -15,9 +15,14 @@
     "fetch:skill-icons": "node --disable-warning=ExperimentalWarning tools/fetch-missing-skill-icons.mjs"
   },
   "devDependencies": {
-    "vite": "^6",
-    "typescript": "^5",
+    "@tauri-apps/api": "^2",
     "@tauri-apps/cli": "^2",
-    "@tauri-apps/api": "^2"
+    "typescript": "^5",
+    "vite": "^6"
+  },
+  "dependencies": {
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1"
   }
 }

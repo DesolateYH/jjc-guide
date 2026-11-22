@@ -10,17 +10,33 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{
-      "label": "overlay",
-      "title": "JJC 攻略助手",
-      "width": 420, "height": 620,
-      "transparent": true,
-      "decorations": false,
-      "alwaysOnTop": true,
-      "skipTaskbar": false,
-      "resizable": true
-    }],
-    "security": { "csp": null }
+    "windows": [
+      {
+        "label": "overlay",
+        "title": "JJC 攻略助手",
+        "width": 420,
+        "height": 620,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": false,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZENkEzN0FDNDg1NjEyNUYKUldSZkVsWklyRGRxL1V0akJ5VXBvdms0Zi9LSTBpVkRNSGNwT1JuMTlHNldPbmlUdVFyMTZQd3UK",
+      "endpoints": [
+        "https://gitee.com/DesolateYH/jjc-guide-releases/raw/master/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   },
   "bundle": {
     "active": true,

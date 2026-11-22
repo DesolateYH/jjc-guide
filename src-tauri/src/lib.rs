@@ -71,8 +71,23 @@ fn resolve_data_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> PathBuf {
     fallback
 }
 
+fn portable_marker_exists(dir: &std::path::Path) -> bool {
+    dir.join("portable.marker").is_file()
+}
+
+#[tauri::command]
+fn is_portable() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(portable_marker_exists))
+        .unwrap_or(false)
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -88,6 +103,7 @@ pub fn run() {
             commands::set_config,
             commands::analyze,
             commands::manual_analyze,
+            is_portable,
         ])
         .setup(|app| {
             let data_dir = resolve_data_dir(app.handle());
@@ -102,4 +118,23 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn detects_portable_marker() {
+        let dir = std::env::temp_dir().join(format!(
+            "jjc-guide-portable-test-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        assert!(!portable_marker_exists(&dir));
+        fs::write(dir.join("portable.marker"), b"").unwrap();
+        assert!(portable_marker_exists(&dir));
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }
