@@ -28,7 +28,7 @@ pub struct TalentState {
 impl TalentState {
     /// 记录一次扫描；返回 false 表示这是过期结果、已被丢弃。
     pub fn record_scan(&mut self, seq: u64, slots: Vec<SlotMatch>) -> bool {
-        if seq < self.last_seq {
+        if seq <= self.last_seq {
             return false;
         }
         self.last_seq = seq;
@@ -60,8 +60,10 @@ impl TalentState {
         self.assigned.iter().map(|h| h.class.clone()).collect()
     }
 
+    /// 清空扫描与归属，但保留 last_seq——前端 seq 单调递增，reset 不得让旧 seq 复活。
     pub fn reset(&mut self) {
-        *self = TalentState::default();
+        let keep = self.last_seq;
+        *self = TalentState { last_seq: keep, pending: None, assigned: Vec::new() };
     }
 }
 
@@ -378,6 +380,9 @@ mod tests {
         assert!(!ts.record_scan(1, vec![slot(Some("破重围"))]));
         let pending = ts.pending().expect("pending 应保留 seq=2 的结果");
         assert_eq!(pending[0].name.as_deref(), Some("青阳"));
+        // 等 seq 视为重复投递，同样拒绝。
+        assert!(!ts.record_scan(2, vec![slot(Some("重复"))]));
+        assert_eq!(ts.pending().unwrap()[0].name.as_deref(), Some("青阳"));
     }
 
     #[test]
@@ -420,7 +425,24 @@ mod tests {
         ts.reset();
         assert!(ts.pending().is_none());
         assert!(ts.assigned_classes().is_empty());
-        // reset 后旧 seq 不再阻塞新扫描。
-        assert!(ts.record_scan(1, vec![slot(Some("乘龙"))]));
+        // reset 清 pending/assigned 但保留 last_seq：旧 seq 不复活。
+        assert!(!ts.record_scan(1, vec![slot(Some("旧"))]));
+        assert!(ts.record_scan(3, vec![slot(Some("乘龙"))]), "更大的新 seq 必须可用");
+    }
+
+    #[test]
+    fn newer_scan_overwrites_pending() {
+        let mut ts = TalentState::default();
+        assert!(ts.record_scan(1, vec![slot(Some("A"))]));
+        assert!(ts.record_scan(2, vec![slot(Some("B"))]));
+        assert_eq!(ts.pending().unwrap()[0].name.as_deref(), Some("B"));
+    }
+
+    #[test]
+    fn assign_consumes_pending() {
+        let mut ts = TalentState::default();
+        ts.record_scan(1, vec![slot(Some("青阳"))]);
+        ts.assign("天策").unwrap();
+        assert!(ts.pending().is_none(), "归属成功后 pending 必须被消费，防重复归属");
     }
 }
