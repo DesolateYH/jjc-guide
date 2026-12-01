@@ -139,12 +139,16 @@ pub fn run() {
                     eprintln!("[jjc-guide] 奇穴热键 {} 注册失败：{e}", cfg.talent_hotkey);
                 }
             }
-            // 推送热键：启用且不与阵容/奇穴热键冲突时注册；失败只打日志。
-            if cfg.napcat.enabled
-                && cfg.napcat.push_hotkey != cfg.hotkey
-                && cfg.napcat.push_hotkey != cfg.talent_hotkey
-            {
-                if let Err(e) = gs.register(cfg.napcat.push_hotkey.as_str()) {
+            // 推送热键：启用且不与阵容/奇穴热键冲突时注册；冲突或失败只打日志。
+            if cfg.napcat.enabled {
+                if config::same_hotkey(&cfg.napcat.push_hotkey, &cfg.hotkey)
+                    || config::same_hotkey(&cfg.napcat.push_hotkey, &cfg.talent_hotkey)
+                {
+                    eprintln!(
+                        "[jjc-guide] 推送热键 {} 与阵容/奇穴热键冲突，未注册",
+                        cfg.napcat.push_hotkey
+                    );
+                } else if let Err(e) = gs.register(cfg.napcat.push_hotkey.as_str()) {
                     eprintln!("[jjc-guide] 推送热键 {} 注册失败：{e}", cfg.napcat.push_hotkey);
                 }
             }

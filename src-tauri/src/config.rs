@@ -203,6 +203,15 @@ pub fn validate_hotkey(s: &str) -> Result<(), String> {
         .map_err(|e| format!("热键「{s}」无效：{e}"))
 }
 
+/// 两个热键字符串是否为同一热键：解析后比较（大小写/写法变体视为相同）；
+/// 任一解析失败时退化为字符串比较，避免非法串被误判为相同。
+pub fn same_hotkey(a: &str, b: &str) -> bool {
+    match (Shortcut::from_str(a), Shortcut::from_str(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+
 /// 判断这次触发的是哪条链路：Some("analyze") / Some("talent") / None。
 /// 任一配置字符串非法或都不匹配时返回 None。
 pub fn hotkey_action(analyze: &str, talent: &str, fired: &Shortcut) -> Option<&'static str> {
@@ -375,6 +384,18 @@ mod tests {
         assert!(super::validate_hotkey("+++").is_err());
         assert!(super::validate_hotkey("Ctrl+Shift+NotAKey").is_err());
         // 非法输入只返回 Err，不得 panic。
+    }
+
+    #[test]
+    fn same_hotkey_parses_before_comparing() {
+        // 大小写变体是同一热键
+        assert!(super::same_hotkey("ctrl+shift+g", "Ctrl+Shift+G"));
+        // 不同热键
+        assert!(!super::same_hotkey("Ctrl+Shift+G", "Ctrl+Shift+H"));
+        // 非法串退化为字符串比较：不相等
+        assert!(!super::same_hotkey("+++", "Ctrl+Shift+G"));
+        // 两个相同非法串视为相同
+        assert!(super::same_hotkey("+++", "+++"));
     }
 
     #[test]
