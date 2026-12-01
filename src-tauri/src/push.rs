@@ -57,7 +57,8 @@ pub struct QuickSkill {
 
 #[derive(Debug, Deserialize)]
 pub struct QuickRef {
-    pub name: String,
+    // 故意不声明 name 字段：KB 必写 name 但这里不读它，serde 会忽略未知字段，
+    // 少写 name 也不会让整条推送解析失败。
     pub role: String,
     #[serde(default)]
     pub catch: String,
@@ -92,12 +93,12 @@ fn wrap_note(note: &str) -> String {
     }
 }
 
-/// 分句里是否含「数字 + s」形式的 CD（如 42s、8s）。
+/// 分句里是否含 CD 时长（如 42s、3秒、5S）。
 fn has_cd(segment: &str) -> bool {
-    segment
-        .as_bytes()
+    let chars: Vec<char> = segment.chars().collect();
+    chars
         .windows(2)
-        .any(|w| w[0].is_ascii_digit() && w[1] == b's')
+        .any(|w| w[0].is_ascii_digit() && (w[1] == 's' || w[1] == 'S' || w[1] == '秒'))
 }
 
 /// 从 KB 数据推导整条战报文本。数据缺失/损坏返回可读错误；
@@ -302,6 +303,9 @@ mod tests {
             r#"{"策藏":{"key":"策藏","name":"策藏（天策 + 藏剑）","sections":[
   {"title":"一、组合定位与分工","points":[{"text":"定位：天策辅助外功。","source":"","freshness":""}]},
   {"title":"奇穴切换","points":[{"text":"奇穴切换提示（方向）：天策偏破重围（补封轻/补伤害）或流血压制。","source":"https://example.com/b","freshness":"旧赛季需复核"}]}
+]},
+"冰蓬":{"key":"冰蓬","name":"冰蓬（冰心 + 蓬莱）","sections":[
+  {"title":"定位","points":[{"text":"冰心远程压制。","source":"","freshness":""}]}
 ]}}"#,
         )
         .unwrap();
@@ -384,6 +388,20 @@ mod tests {
         card.own_combo = "策蓬".into();
         let msg = build_message(&card, dir.to_str().unwrap(), "t").unwrap();
         assert!(msg.contains("我方流派：【暂缺】（KB 无该组合条目）"));
+        // 组合命中但没有流派/流血要点（带换行，区分两种带括号说明的文案）
+        let mut card = sample_card();
+        card.own_combo = "冰蓬".into();
+        let msg = build_message(&card, dir.to_str().unwrap(), "t").unwrap();
+        assert!(msg.contains("我方流派：【暂缺】\n"));
+    }
+
+    #[test]
+    fn has_cd_recognizes_ascii_and_chinese_durations() {
+        assert!(has_cd("50%减伤3秒"));
+        assert!(has_cd("持续42s"));
+        assert!(has_cd("爆发5S"));
+        assert!(!has_cd("免控只靠突、御"));
+        assert!(!has_cd(""));
     }
 
     #[test]
