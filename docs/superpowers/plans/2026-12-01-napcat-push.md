@@ -745,10 +745,13 @@ pub struct AppState {
 }
 ```
 
-`analyze` 中，在 `app.emit("analysis-result", &card)` 之前加一行：
+`analyze` 中，在 `app.emit("analysis-result", &card)` 之前加（执行期评审修订：空识别结果不缓存，避免往真实群发全【暂缺】噪音）：
 
 ```rust
-    *state.last_card.lock().unwrap() = Some(card.clone());
+    // 未识别到任何敌方心法时不缓存：避免把全【暂缺】的噪音消息发进真实群。
+    if !enemies.is_empty() {
+        *state.last_card.lock().unwrap() = Some(card.clone());
+    }
 ```
 
 `manual_analyze` 结尾改为先缓存再返回：
@@ -769,12 +772,14 @@ pub struct AppState {
 use crate::push;
 
 /// 组装并发送一次推送：读配置与最近识别结果 → 推导文本 → 调 NapCat。
+/// 执行期评审修订：先 validate 短路（未配置不白读数据），card 紧随其后。
 async fn do_push(app: &AppHandle) -> Result<String, String> {
     let state = app.state::<AppState>();
     let cfg = { state.config.lock().unwrap().napcat.clone() };
+    push::validate(&cfg)?;
     let card = { state.last_card.lock().unwrap().clone() };
-    let data_dir = state.data_dir.clone();
     let card = card.ok_or_else(|| "尚无识别结果，请先识别".to_string())?;
+    let data_dir = state.data_dir.clone();
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
     let message = push::build_message(&card, &data_dir, &now)?;
     push::send(&cfg, &message).await?;
@@ -788,7 +793,9 @@ pub fn trigger_push(app: AppHandle) {
             Ok(text) => serde_json::json!({ "ok": true, "text": text }),
             Err(error) => serde_json::json!({ "ok": false, "error": error }),
         };
-        let _ = app.emit("push-result", payload);
+        if let Err(e) = app.emit("push-result", payload) {
+            eprintln!("[jjc-guide] push-result emit 失败：{e}");
+        }
     });
 }
 
