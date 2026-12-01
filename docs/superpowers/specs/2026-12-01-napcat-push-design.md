@@ -152,6 +152,7 @@ pub struct NapcatConfig {
 | 要点级数据缺失（心法/组合不在表里） | 不报错，消息内标【暂缺】 |
 | 数据文件缺失/损坏（`quickref.json` 等读不出） | `Err("读取/解析 xxx.json 失败：…")` |
 | 无已识别结果 | `Err("尚无识别结果，请先识别")` |
+| 按钮与热键并发触发（in-flight） | 后者 `Err("已有推送进行中，请稍候")`（`AppState.pushing` AtomicBool 守卫，防往真实群双发） |
 | 网络不通 / 超时（5s） | `Err("无法连接 NapCat（{地址}）：{原因}")` |
 | HTTP 非 200 或 `retcode != 0` | `Err("NapCat 返回错误：{status/retcode}")` |
 
