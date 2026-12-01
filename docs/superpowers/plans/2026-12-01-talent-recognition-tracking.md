@@ -13,7 +13,13 @@
 1. `config.rs` plan 测试只测 `(false,true)`，建议补 `(true,false)` 一行（防止条件漏掉奇穴键）。
 2. 回滚文案可能「过度报警」：`plan.unregister` 含从未注册成功的旧键，restore 失败时误报——可改为只对 `old_registered` 的键要求恢复成功，或文案改「部分旧热键未能恢复」。
 3. **Task 3 相关**：启动热键未注册时，保存任意配置（如改己方组合）会返回热键错误且 `manual_analyze` 不执行——这是「同值重试」的预期路径（按提示重设即恢复），Task 3 的 UI 提示要按此语义措辞；`hotkey_status` 顺带覆盖「两个 key 解析后相等（手改 config.json）」的提示。
-| 3 | 前端热键设置输入框 | [ ] | [ ] | [ ] | — |
+| 3 | 前端热键设置输入框 | ✅ | ✅ | ✅ 修复后 `21be4b3` | `c210b04`+`21be4b3` |
+
+### Task 3 评审遗留（Approved，非阻塞，下轮碰 ui.ts 顺手）
+1. `e.repeat` 未过滤：长按键 ~30 次/秒重复发 `set_config`（每次幂等但重写 config.json）——加 `if (e.repeat) return;`（Tab/Escape 之后、preventDefault 之前）。
+2. field 白名单在 `preventDefault` 之后：未知 data-field 时按键被静默吞（当前不可达）——白名单可前移。
+3. Escape 注释「退出」不成立：无 blur 处理——要么 `input.blur()` 要么改注释。
+4. （更早遗留）e.code 替代 e.key（非 QWERTY 布局）；热键保存 seq 防护；后端 duplicate 判定/`hotkey_status` 具名结构体（误诊「被占用 vs 配置非法 vs 同键」）。
 | 4 | LastAnalysis + TalentState | [ ] | [ ] | [ ] | — |
 | 5 | talents.json 提取管道 | [ ] | [ ] | [ ] | — |
 | 6 | GuideEngine 奇穴小节拼装 | [ ] | [ ] | [ ] | — |
