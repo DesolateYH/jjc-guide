@@ -75,6 +75,50 @@ fn slot_column(x: f32, w: f32, pixel_ys: [f32; 3], screen_height: f32) -> Vec<Sl
         .collect()
 }
 
+/// NapCat OneBot HTTP 推送配置。字段全部 serde(default) 兼容旧配置，
+/// 默认值即 120 服务器上的真实部署参数。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NapcatConfig {
+    #[serde(default = "default_napcat_url")]
+    pub url: String,
+    #[serde(default = "default_napcat_token")]
+    pub token: String,
+    #[serde(default = "default_napcat_group")]
+    pub group_id: u64,
+    #[serde(default = "default_push_hotkey")]
+    pub push_hotkey: String,
+    #[serde(default = "default_enabled")]
+    pub enabled: bool,
+}
+
+fn default_napcat_url() -> String {
+    "http://120.48.178.102:3000".into()
+}
+fn default_napcat_token() -> String {
+    "P-80YTv4CezBlDwG".into()
+}
+fn default_napcat_group() -> u64 {
+    940281944
+}
+fn default_push_hotkey() -> String {
+    "Ctrl+Shift+H".into()
+}
+fn default_enabled() -> bool {
+    true
+}
+
+impl Default for NapcatConfig {
+    fn default() -> Self {
+        Self {
+            url: default_napcat_url(),
+            token: default_napcat_token(),
+            group_id: default_napcat_group(),
+            push_hotkey: default_push_hotkey(),
+            enabled: default_enabled(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     /// 己方预设组合 key，如 "策藏" / "冰蓬" / "策蓬"
@@ -92,6 +136,9 @@ pub struct Config {
     /// 按截图分辨率内置的槽位档案，键形如 "1920x1080"；旧配置缺失或为空时自动补默认值。
     #[serde(default = "default_slot_profiles")]
     pub slot_profiles: HashMap<String, Vec<SlotRect>>,
+    /// NapCat QQ 群推送配置；旧配置缺失时按默认值补全。
+    #[serde(default)]
+    pub napcat: NapcatConfig,
 }
 
 impl Default for Config {
@@ -102,6 +149,7 @@ impl Default for Config {
             opacity: 0.9,
             enemy_slots: Vec::new(),
             slot_profiles: default_slot_profiles(),
+            napcat: NapcatConfig::default(),
         }
     }
 }
@@ -186,6 +234,20 @@ mod tests {
         assert!(!SlotRect { x: 0.8, y: 0.0, w: 0.3, h: 0.2 }.valid());
         assert!(!SlotRect { x: 0.0, y: 0.0, w: 0.0, h: 0.2 }.valid());
         assert!(!SlotRect { x: f32::NAN, y: 0.0, w: 0.3, h: 0.2 }.valid());
+    }
+
+    #[test]
+    fn old_config_without_napcat_gets_default_push_settings() {
+        // 旧版 config.json 没有 napcat 字段，serde(default) 应补上预填的推送配置。
+        let cfg: Config = serde_json::from_str(
+            r#"{"own_combo":null,"hotkey":"Ctrl+Shift+G","opacity":0.9}"#,
+        )
+        .unwrap();
+        assert!(cfg.napcat.enabled);
+        assert_eq!(cfg.napcat.url, "http://120.48.178.102:3000");
+        assert_eq!(cfg.napcat.token, "P-80YTv4CezBlDwG");
+        assert_eq!(cfg.napcat.group_id, 940281944);
+        assert_eq!(cfg.napcat.push_hotkey, "Ctrl+Shift+H");
     }
 
     #[test]
