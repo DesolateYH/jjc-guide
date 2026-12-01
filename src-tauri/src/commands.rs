@@ -74,6 +74,8 @@ pub struct AppState {
     pub talent: Mutex<TalentState>,
     /// 最近一次识别/手动纠错生成的攻略卡，供热键推送使用。
     pub last_card: Mutex<Option<GuideCard>>,
+    /// 推送 in-flight 守卫：按钮与热键并发触发时只放行一个，防双发。
+    pub pushing: std::sync::atomic::AtomicBool,
 }
 
 #[tauri::command]
@@ -303,8 +305,30 @@ pub fn manual_analyze(
     Ok(card)
 }
 
-/// 组装并发送一次推送：读配置与最近识别结果 → 推导文本 → 调 NapCat。
+/// 组装并发送一次推送；同一时刻只放行一个（按钮/热键并发时后者直接报错，防双发）。
 async fn do_push(app: &AppHandle) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    if state
+        .pushing
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::SeqCst,
+            std::sync::atomic::Ordering::SeqCst,
+        )
+        .is_err()
+    {
+        return Err("已有推送进行中，请稍候".into());
+    }
+    let result = do_push_inner(app).await;
+    app.state::<AppState>()
+        .pushing
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    result
+}
+
+/// 组装并发送一次推送：读配置与最近识别结果 → 推导文本 → 调 NapCat。
+async fn do_push_inner(app: &AppHandle) -> Result<String, String> {
     let state = app.state::<AppState>();
     let cfg = { state.config.lock().unwrap().napcat.clone() };
     // 未配置/未启用先短路，避免白读数据、白拼消息。
