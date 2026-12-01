@@ -2,6 +2,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+fn default_talent_hotkey() -> String {
+    "Ctrl+Shift+T".into()
+}
+
 /// 敌方头像槽位的归一化矩形，坐标相对整屏，取值 0.0..=1.0。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SlotRect {
@@ -139,6 +143,13 @@ pub struct Config {
     /// NapCat QQ 群推送配置；旧配置缺失时按默认值补全。
     #[serde(default)]
     pub napcat: NapcatConfig,
+    /// 奇穴识别热键，如 "Ctrl+Shift+T"；旧配置缺失时用默认值。
+    #[serde(default = "default_talent_hotkey")]
+    pub talent_hotkey: String,
+    /// 按截图分辨率的奇穴面板槽位档案，键形如 "1920x1080"。
+    /// 首版为空：等真实面板截图标定后写入 default_talent_profiles()。
+    #[serde(default)]
+    pub talent_profiles: HashMap<String, Vec<SlotRect>>,
 }
 
 impl Default for Config {
@@ -150,6 +161,8 @@ impl Default for Config {
             enemy_slots: Vec::new(),
             slot_profiles: default_slot_profiles(),
             napcat: NapcatConfig::default(),
+            talent_hotkey: default_talent_hotkey(),
+            talent_profiles: HashMap::new(),
         }
     }
 }
@@ -272,5 +285,24 @@ mod tests {
         assert_eq!(r.h, 1.0);
         assert!(SlotRect { x: 0.0, y: 0.0, w: 0.0, h: 0.2 }.clamped().is_none());
         assert!(SlotRect { x: 0.0, y: 0.0, w: f32::INFINITY, h: 0.2 }.clamped().is_none());
+    }
+
+    #[test]
+    fn old_config_defaults_talent_fields() {
+        // 旧版 config.json 没有 talent_hotkey / talent_profiles，serde default 应补默认值。
+        let cfg: Config = serde_json::from_str(
+            r#"{"own_combo":null,"hotkey":"Ctrl+Shift+G","opacity":0.9}"#,
+        )
+        .unwrap();
+        assert_eq!(cfg.talent_hotkey, "Ctrl+Shift+T");
+        assert!(cfg.talent_profiles.is_empty());
+    }
+
+    #[test]
+    fn default_talent_profiles_empty_until_calibrated() {
+        // 内置档案首版留空（spec §5）：无截图标定前不允许内置任何猜测坐标。
+        let cfg = Config::default();
+        assert!(cfg.talent_profiles.is_empty());
+        assert_eq!(cfg.talent_hotkey, "Ctrl+Shift+T");
     }
 }
