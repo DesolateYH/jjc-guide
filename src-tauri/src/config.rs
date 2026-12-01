@@ -85,9 +85,9 @@ pub struct NapcatConfig {
     pub token: String,
     #[serde(default = "default_napcat_group")]
     pub group_id: u64,
-    #[serde(default = "default_push_hotkey")]
+    #[serde(default = "default_napcat_push_hotkey")]
     pub push_hotkey: String,
-    #[serde(default = "default_enabled")]
+    #[serde(default = "default_napcat_enabled")]
     pub enabled: bool,
 }
 
@@ -100,10 +100,10 @@ fn default_napcat_token() -> String {
 fn default_napcat_group() -> u64 {
     940281944
 }
-fn default_push_hotkey() -> String {
+fn default_napcat_push_hotkey() -> String {
     "Ctrl+Shift+H".into()
 }
-fn default_enabled() -> bool {
+fn default_napcat_enabled() -> bool {
     true
 }
 
@@ -113,8 +113,8 @@ impl Default for NapcatConfig {
             url: default_napcat_url(),
             token: default_napcat_token(),
             group_id: default_napcat_group(),
-            push_hotkey: default_push_hotkey(),
-            enabled: default_enabled(),
+            push_hotkey: default_napcat_push_hotkey(),
+            enabled: default_napcat_enabled(),
         }
     }
 }
@@ -244,6 +244,19 @@ mod tests {
         )
         .unwrap();
         assert!(cfg.napcat.enabled);
+        assert_eq!(cfg.napcat.url, "http://120.48.178.102:3000");
+        assert_eq!(cfg.napcat.token, "P-80YTv4CezBlDwG");
+        assert_eq!(cfg.napcat.group_id, 940281944);
+        assert_eq!(cfg.napcat.push_hotkey, "Ctrl+Shift+H");
+    }
+
+    #[test]
+    fn partial_napcat_object_still_fills_missing_fields() {
+        let cfg: Config = serde_json::from_str(
+            r#"{"own_combo":null,"hotkey":"Ctrl+Shift+G","opacity":0.9,"napcat":{"enabled":false}}"#,
+        )
+        .unwrap();
+        assert!(!cfg.napcat.enabled);
         assert_eq!(cfg.napcat.url, "http://120.48.178.102:3000");
         assert_eq!(cfg.napcat.token, "P-80YTv4CezBlDwG");
         assert_eq!(cfg.napcat.group_id, 940281944);
