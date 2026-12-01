@@ -6,6 +6,7 @@ pub mod guide;
 pub mod icons;
 pub mod model;
 pub mod recognizer;
+pub mod push;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
