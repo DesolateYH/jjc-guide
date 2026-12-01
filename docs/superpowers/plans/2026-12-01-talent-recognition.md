@@ -906,6 +906,63 @@ git add src-tauri/src/commands.rs
 git commit -m "feat: last analysis state and talent scan/assign lifecycle"
 ```
 
+- [ ] **Step 8: 质量评审加固（seq 不变式 + 测试缺口）**
+
+> 评审 Ready-to-merge 但 Recommendation #1 指出真竞态：`reset()` 把 `last_seq` 归零 → 按热键 A 后，按 B 的 in-flight 结果（seq=7）到达时 `7 >= 0` 被当新扫描接受，**上局奇穴挂进本局**。修法（同时解决其 Minor 5 的三个测试缺口）：
+
+**8a. `record_scan` 比较改为 `seq <= self.last_seq` 拒绝**（等 seq 也拒——同一 seq 双重投递、以及 reset 后旧 seq 复活，都被这一改堵住）；`reset` **保留 `last_seq`**：
+
+```rust
+    pub fn record_scan(&mut self, seq: u64, slots: Vec<SlotMatch>) -> bool {
+        if seq <= self.last_seq {
+            return false;
+        }
+        self.last_seq = seq;
+        self.pending = Some(slots);
+        true
+    }
+    // ...
+    /// 清空扫描与归属，但保留 last_seq——前端 seq 单调递增，reset 不得让旧 seq 复活。
+    pub fn reset(&mut self) {
+        let keep = self.last_seq;
+        *self = TalentState { last_seq: keep, pending: None, assigned: Vec::new() };
+    }
+```
+
+（注：初始 `last_seq = 0`，前端首个 seq 为 1（`++talentSeq`），`1 <= 0` 不成立 → 正常接受。）
+
+**8b. 测试调整与新增**（`stale_scan_is_dropped` 加等 seq 断言；`reset_clears_everything` 改语义；新增 2 个）：
+
+```rust
+    // stale_scan_is_dropped 末尾追加：
+        // 等 seq 视为重复投递，同样拒绝。
+        assert!(!ts.record_scan(2, vec![slot(Some("重复"))]));
+        assert_eq!(ts.pending().unwrap()[0].name.as_deref(), Some("青阳"));
+
+    // reset_clears_everything 的末尾两行改为（reset 保留 seq 的新语义）：
+        // reset 清 pending/assigned 但保留 last_seq：旧 seq 不复活。
+        assert!(!ts.record_scan(1, vec![slot(Some("旧"))]));
+        assert!(ts.record_scan(3, vec![slot(Some("乘龙"))]), "更大的新 seq 必须可用");
+
+    #[test]
+    fn newer_scan_overwrites_pending() {
+        let mut ts = TalentState::default();
+        assert!(ts.record_scan(1, vec![slot(Some("A"))]));
+        assert!(ts.record_scan(2, vec![slot(Some("B"))]));
+        assert_eq!(ts.pending().unwrap()[0].name.as_deref(), Some("B"));
+    }
+
+    #[test]
+    fn assign_consumes_pending() {
+        let mut ts = TalentState::default();
+        ts.record_scan(1, vec![slot(Some("青阳"))]);
+        ts.assign("天策").unwrap();
+        assert!(ts.pending().is_none(), "归属成功后 pending 必须被消费，防重复归属");
+    }
+```
+
+**8c. 验证 + Commit：** `cargo test` → 66 + 2 新增 = 68 全绿；`cargo clippy --all-targets` 0 警告；提交 `fix: monotonic scan seq survives reset, close state test gaps`。
+
 ---
 
 ### Task 5: `talents.json` 提取管道
@@ -1208,6 +1265,23 @@ git commit -m "feat: extract talent counter points from kb-j3 into talents.json"
     }
 
     #[test]
+    fn talent_hits_reorder_follows_enemies_not_assignment() {
+        // 传入顺序与 enemies 相反（模拟「重归属移到 assigned 末尾」后的乱序 hits）：
+        // 小节分组仍须按 enemies 顺序（质量评审 Task 4 Rec #4）。
+        let e = engine_with_talents();
+        let hits = vec![
+            hit("藏剑", &["探梅"], 0),   // 故意先传 enemies 里靠后的
+            hit("天策", &["青阳"], 0),
+        ];
+        let card = e.build_with_talents("策藏", &["天策".into(), "藏剑".into()], "未知", &hits);
+        let sec = section(&card, "对方奇穴针对性应对");
+        let texts: Vec<&str> = sec.points.iter().map(|p| p.text.as_str()).collect();
+        let tian = texts.iter().position(|t| *t == "对 天策 的奇穴应对：").expect("天策组头");
+        let cang = texts.iter().position(|t| *t == "对 藏剑 的奇穴应对：").expect("藏剑组头");
+        assert!(tian < cang, "分组必须按 enemies 顺序：天策({tian}) 应先于藏剑({cang})");
+    }
+
+    #[test]
     fn talent_section_inserted_first_in_both_tiers() {
         // 成套路径
         let card = engine_with_talents().build_with_talents(
@@ -1373,6 +1447,9 @@ pub struct TalentGuide {
     }
 
     /// 在 build 基础上把「对方奇穴针对性应对」小节插到最前（spec §6）。
+    /// hits 的入参顺序不作保证（assigned 是 retain+push 的「重归属移到末尾」序，
+    /// Task 4 测试已固化该序）——**生成小节前按 `enemies` 参数顺序重排 hits**，
+    /// 使归属纠正动作不改变攻略卡的分组先后（质量评审 Task 4 Rec #4）。
     /// hits 为空时与 build 完全一致。
     pub fn build_with_talents(
         &self,
@@ -1669,7 +1746,15 @@ pub fn analyze_talents(
     seq: u64,
 ) -> Result<TalentScanResult, String> {
     let t0 = std::time::Instant::now();
-    if state.last.lock().unwrap().is_none() {
+    // 闸门按「存在且至少一个已知心法」判定：空识别（全未知）也写了 Some（Task 4 Step 4），
+    // 单纯 is_none 会让 spec §8 的「请先识别阵容」失效（质量评审 Task 4 Rec #2）。
+    let gate_ok = state
+        .last
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|l| l.enemies.iter().any(|e| e != "未知"));
+    if !gate_ok {
         return Err("请先识别阵容，再识别奇穴面板".into());
     }
     let cfg = state.config.lock().unwrap().clone();
@@ -1693,7 +1778,10 @@ pub fn analyze_talents(
         .collect();
     let assigned = {
         let mut ts = state.talent.lock().unwrap();
-        ts.record_scan(seq, found);
+        // 消费返回值：reset 后迟到的过期扫描不得写 pending / emit（质量评审 Task 4 Rec #5）。
+        if !ts.record_scan(seq, found) {
+            return Err(format!("扫描结果已过期（seq {seq}），请重新按奇穴识别热键"));
+        }
         ts.assigned_classes()
     };
     app.emit(
@@ -1716,6 +1804,11 @@ pub fn assign_talent(
     class_name: String,
 ) -> Result<GuideCard, String> {
     let last = state.last.lock().unwrap().clone().ok_or("请先识别阵容")?;
+    // 归属目标必须是本局已识别的敌方心法，否则任意字符串都会生成幻影分组；
+    // 校验放在 assign 之前，避免无效归属消费掉 pending（质量评审 Task 4 Rec #2）。
+    if !last.enemies.contains(&class_name) {
+        return Err(format!("「{class_name}」不在本局敌方阵容中"));
+    }
     let hits = state.talent.lock().unwrap().assign(&class_name)?;
     let engine = guide::GuideEngine::load(&state.data_dir);
     Ok(engine.build_with_talents(&last.own, &last.enemies, &last.enemy_type, &hits))
@@ -1879,12 +1972,13 @@ async function assignTalent(cls: string): Promise<void> {
 ```ts
   talentScan = null;
   talentMetrics = null;
+  talentSeq++;   // 作废 in-flight 的奇穴扫描响应（质量评审 Task 4 Rec #1：与后端 reset 竞态）
   refreshTalentBar();
 ```
 
-`listen("analysis-result", ...)` 闭包内加同样三行（后端已重置状态，前端同步清条）。
+`listen("analysis-result", ...)` 闭包内加同样四行（后端已重置状态，前端同步清条并作废在途 seq）。
 
-`renderPicker` 的 `onChange` 回调里（`current = card;` 之后）加：
+`renderPicker` 的 `onChange` 回调里（`current = card;` 之后）加同样四行（手动纠正同样是阵容识别重置点）。
 
 ```ts
         talentScan = null;
