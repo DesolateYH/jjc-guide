@@ -10,7 +10,42 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-01-talent-recognition-design.md`
 
-**Baseline（开工前实测）：** `cd src-tauri && cargo test` → 43 passed；`python3.13 -m pytest tools/tests -q` → 12 passed；`npx tsc --noEmit` → 0 errors。每个任务结束时回归这三条命令。
+**Baseline（开工前实测，2026-12-02）：** `cd src-tauri && cargo test` → 52 passed（49 lib + 2 recognition + 1 recognition_real）；`python3.13 -m pytest tools/tests -q` → 12 passed；`npx tsc --noEmit` → 0 errors。每个任务结束时回归这三条命令。
+
+## ⚠️ 与 `2026-12-01-napcat-push.md` 的代码冲突（执行前必读）
+
+另一会话在同一分支 `impl/jjc-guide` 上执行 NapCat 推送计划，**已提交**（`2ce75d0` 之后的 `631fc55` 及之前）：`config.rs` 的 `NapcatConfig`（含第三个热键 `napcat.push_hotkey: Ctrl+Shift+H`）、`push.rs` 模块、`lib.rs` 的 `pub mod push;`。**未执行**其 Task 4-7（`trigger_push` 命令、`AppState.last_card`、handler 分发、`set_config` 换绑）。
+
+两计划在三处代码块正面冲突：`lib.rs` 的 `with_handler` 闭包、`lib.rs` 的 `.setup`、`commands.rs` 的 `set_config`/`AppState`。执行规则：
+
+1. **先跑 `git log --oneline -5` 看 napcat 计划执行到哪**。
+2. **napcat Task 4-7 未执行** → 本计划按原样执行；届时 napcat 的 Task 6 负责合并（它的分发逻辑需加 talent 分支——执行到它时把本计划「合并后形态」贴进去即可）。
+3. **napcat Task 4-7 已执行** → 本计划 Task 2 的三个代码块按下面的合并形态手工融合，其余任务不受影响。
+4. 冲突块的**合并后目标形态**（两个计划都执行完的最终态）：
+
+```rust
+// lib.rs with_handler：三分发（napcat 的 id 比较法 + 本计划的 talent 分支）
+.with_handler(|app, shortcut, event| {
+    if event.state == ShortcutState::Pressed {
+        let id = shortcut.id();
+        let matches = |s: &str| Shortcut::from_str(s).map(|k| k.id()).ok() == Some(id);
+        let Some(state) = app.try_state::<commands::AppState>() else { return };
+        let cfg = state.config.lock().unwrap().clone();
+        if matches(&cfg.hotkey) {
+            let _ = app.emit("trigger-analyze", ());
+        } else if matches(&cfg.talent_hotkey) {
+            let _ = app.emit("trigger-talent-analyze", ());
+        } else if cfg.napcat.enabled && matches(&cfg.napcat.push_hotkey) {
+            // 第三分支按 napcat-push 计划 Task 6 的原文填入
+            // （调用 commands::trigger_push 或该计划的等价入口，以它执行到的版本为准）。
+        }
+    }
+})
+// set_config：本计划的 validate + 三热键换绑（hotkey / talent_hotkey / napcat.push_hotkey）
+// AppState：双方字段并集（config, icons_dir, talent_icons_dir, data_dir, last, talent, last_card?）
+```
+
+`commands.rs` 的 `use`、`AppState` 字段以**双方并集**为准，不要互相覆盖。
 
 **环境备忘：** 本机 pytest/Pillow 在 `python3.13`（默认 `python3` 是 3.14 且无 pytest）；kb-j3 实际路径 `~/orca/projects/kb-j3`（`build_data.py` 默认相对路径在本 worktree 不存在，必须传 `--kb`）。
 
@@ -61,7 +96,7 @@ fn default_talent_hotkey() -> String {
 }
 ```
 
-`Config` struct 内、`slot_profiles` 字段之后加：
+`Config` struct 内、`slot_profiles` 与 `napcat` 字段之后（结构体末尾）加：
 
 ```rust
     /// 奇穴识别热键，如 "Ctrl+Shift+T"；旧配置缺失时用默认值。
@@ -83,7 +118,7 @@ fn default_talent_hotkey() -> String {
 - [ ] **Step 4: 跑测试确认通过**
 
 Run: `cd src-tauri && cargo test --lib config`
-Expected: PASS（含既有 6 个 config 测试）
+Expected: PASS（既有 8 个 config 测试 + 本任务新增 2 个 = 10 个）
 
 - [ ] **Step 5: Commit**
 
@@ -342,7 +377,7 @@ pub struct TalentHit {
 - [ ] **Step 6: 跑全部 Rust 测试**
 
 Run: `cd src-tauri && cargo test`
-Expected: PASS（新增 2 个 config 测试 + 既有 43 项；编译无 error）
+Expected: PASS（累计 = 基线 52 + Task 1 的 2 个 + 本任务新增 2 个 = 56 项；编译无 error）。与 napcat 计划的冲突处理见文档开头「代码冲突」节。
 
 - [ ] **Step 7: Commit**
 
