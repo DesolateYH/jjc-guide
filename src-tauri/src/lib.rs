@@ -89,12 +89,14 @@ pub fn run() {
             commands::set_config,
             commands::analyze,
             commands::manual_analyze,
+            commands::push_message,
         ])
         .setup(|app| {
             let data_dir = resolve_data_dir(app.handle());
             let icons_dir = data_dir.join("icons");
             app.manage(commands::AppState {
                 config: Mutex::new(config::Config::load()),
+                last_card: Mutex::new(None),
                 icons_dir: icons_dir.to_string_lossy().into_owned(),
                 data_dir: data_dir.to_string_lossy().into_owned(),
             });

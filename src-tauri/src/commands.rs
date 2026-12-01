@@ -1,13 +1,15 @@
 use crate::config::{Config, SlotRect};
 use crate::model::GuideCard;
-use crate::{capture, classify, guide, icons, recognizer};
+use crate::{capture, classify, guide, icons, push, recognizer};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub struct AppState {
     pub config: Mutex<Config>,
     pub icons_dir: String,
     pub data_dir: String,
+    /// 最近一次识别/手动纠错生成的攻略卡，供热键推送使用。
+    pub last_card: Mutex<Option<GuideCard>>,
 }
 
 #[tauri::command]
@@ -96,6 +98,7 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
     // 其余情况回退到「未知」，由 build 走通用拼装。
     let enemy_type = classify::classify_enemy_type(&own, &enemies).unwrap_or("未知");
     let card = engine.build(&own, &enemies, enemy_type);
+    *state.last_card.lock().unwrap() = Some(card.clone());
     app.emit("analysis-result", &card).map_err(|e| e.to_string())?;
     let ms = t0.elapsed().as_millis();
     app.emit(
@@ -133,5 +136,38 @@ pub fn manual_analyze(
         .unwrap_or_default();
     let enemy_type = classify::classify_enemy_type(&own, &enemies).unwrap_or("未知");
     let engine = guide::GuideEngine::load(&state.data_dir);
-    Ok(engine.build(&own, &enemies, enemy_type))
+    let card = engine.build(&own, &enemies, enemy_type);
+    *state.last_card.lock().unwrap() = Some(card.clone());
+    Ok(card)
+}
+
+/// 组装并发送一次推送：读配置与最近识别结果 → 推导文本 → 调 NapCat。
+async fn do_push(app: &AppHandle) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    let cfg = { state.config.lock().unwrap().napcat.clone() };
+    let card = { state.last_card.lock().unwrap().clone() };
+    let data_dir = state.data_dir.clone();
+    let card = card.ok_or_else(|| "尚无识别结果，请先识别".to_string())?;
+    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    let message = push::build_message(&card, &data_dir, &now)?;
+    push::send(&cfg, &message).await?;
+    Ok(message)
+}
+
+/// 供全局热键调用：后台执行推送，结果以 `push-result` 事件回传前端。
+pub fn trigger_push(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let payload = match do_push(&app).await {
+            Ok(text) => serde_json::json!({ "ok": true, "text": text }),
+            Err(error) => serde_json::json!({ "ok": false, "error": error }),
+        };
+        let _ = app.emit("push-result", payload);
+    });
+}
+
+/// 悬浮窗「推」按钮调用。async 命令跑在 tauri 的 tokio 运行时上，
+/// 推导只做本地文件读取（毫秒级），reqwest 本身异步，全程不碰 UI 线程。
+#[tauri::command]
+pub async fn push_message(app: AppHandle) -> Result<String, String> {
+    do_push(&app).await
 }
