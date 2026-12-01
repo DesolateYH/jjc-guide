@@ -51,6 +51,7 @@ function showPushStatus(text: string, autoClearMs?: number): void {
   if (autoClearMs) {
     pushTimer = setTimeout(() => {
       pushStatus = null;
+      pushTimer = null;
       renderCurrent();
     }, autoClearMs);
   }
@@ -65,6 +66,8 @@ function renderCurrent(): void {
     const line = document.createElement("div");
     line.className = "push-status";
     line.textContent = pushStatus;
+    line.setAttribute("role", "status");
+    line.setAttribute("aria-live", "polite");
     const panel = cardRoot().querySelector(".panel");
     (panel ?? cardRoot()).appendChild(line);
   }
@@ -229,7 +232,7 @@ listen("trigger-analyze", () => {
 
 listen("analysis-result", (e: any) => {
   current = e.payload;
-  renderCard(cardRoot(), current, latestMetrics);
+  renderCurrent();
 });
 
 listen("analysis-metrics", (e: any) => {

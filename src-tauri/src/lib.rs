@@ -128,6 +128,7 @@ pub fn run() {
                 last: Mutex::new(None),
                 talent: Mutex::new(commands::TalentState::default()),
                 last_card: Mutex::new(None),
+                pushing: std::sync::atomic::AtomicBool::new(false),
             });
             // 启动期热键失败只打日志不 panic：悬浮窗仍可用，可在设置里改热键重试。
             let gs = app.global_shortcut();
