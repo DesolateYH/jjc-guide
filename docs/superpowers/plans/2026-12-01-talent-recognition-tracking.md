@@ -1,0 +1,30 @@
+# Talent Recognition — 执行追踪（subagent-driven-development）
+
+计划：`docs/superpowers/plans/2026-12-01-talent-recognition.md`
+模式：每任务一个实现 subagent → spec 合规评审 → 代码质量评审 → 标记完成
+基线（2026-12-02 实测）：cargo 52 / pytest 12 / tsc 0 errors
+
+| # | 任务 | 实现 | Spec 评审 | 质量评审 | 提交 |
+|---|------|------|-----------|----------|------|
+| 1 | Config 新增 talent_hotkey / talent_profiles | ✅ | ✅ | ✅ `38f2db5` | `38f2db5` |
+| 2 | 热键动态注册与路由 | ✅ | ✅ | ✅ 修复后 `2a98da5` | `1707bbd`+`2a98da5` |
+
+### Task 2 评审遗留打磨项（复审 Approved，非阻塞，Task 3 顺带处理）
+1. `config.rs` plan 测试只测 `(false,true)`，建议补 `(true,false)` 一行（防止条件漏掉奇穴键）。
+2. 回滚文案可能「过度报警」：`plan.unregister` 含从未注册成功的旧键，restore 失败时误报——可改为只对 `old_registered` 的键要求恢复成功，或文案改「部分旧热键未能恢复」。
+3. **Task 3 相关**：启动热键未注册时，保存任意配置（如改己方组合）会返回热键错误且 `manual_analyze` 不执行——这是「同值重试」的预期路径（按提示重设即恢复），Task 3 的 UI 提示要按此语义措辞；`hotkey_status` 顺带覆盖「两个 key 解析后相等（手改 config.json）」的提示。
+| 3 | 前端热键设置输入框 | [ ] | [ ] | [ ] | — |
+| 4 | LastAnalysis + TalentState | [ ] | [ ] | [ ] | — |
+| 5 | talents.json 提取管道 | [ ] | [ ] | [ ] | — |
+| 6 | GuideEngine 奇穴小节拼装 | [ ] | [ ] | [ ] | — |
+| 7 | analyze_talents / assign_talent 命令 | [ ] | [ ] | [ ] | — |
+| 8 | 前端奇穴链路（归属条/小节/指标） | [ ] | [ ] | [ ] | — |
+| 9 | crop_talent_icons.py 工具 | [ ] | [ ] | [ ] | — |
+| 10 | 数据需求文档（面板截图） | [ ] | [ ] | [ ] | — |
+| 11 | 标定收尾（阻塞：等用户截图） | — | — | — | 阻塞 |
+| — | 最终整体代码评审 | [ ] | — | — | — |
+
+## 环境备注
+- pytest/Pillow 用 `python3.13`（默认 python3 无 pytest）
+- kb-j3 实际路径 `~/orca/projects/kb-j3`（build_data 需传 `--kb`）
+- 分支 `impl/jjc-guide`；并行会话 NapCat 推送计划可能执行——冲突规则见计划文档开头「代码冲突」节
