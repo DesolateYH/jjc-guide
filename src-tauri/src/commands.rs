@@ -151,9 +151,12 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
     // 其余情况回退到「未知」，由 build 走通用拼装。
     let enemy_type = classify::classify_enemy_type(&own, &enemies).unwrap_or("未知");
     let card = engine.build(&own, &enemies, enemy_type);
-    // 未识别到任何敌方心法时不缓存：避免把全【暂缺】的噪音消息发进真实群。
-    if !enemies.is_empty() {
+    // 空识别（含三槽全部未命中）不缓存并清空旧卡：屏显与推送保持一致，
+    // 且不把全【暂缺】或上一局的战报发进真实群。
+    if enemies.iter().any(|e| e != "未知") {
         *state.last_card.lock().unwrap() = Some(card.clone());
+    } else {
+        *state.last_card.lock().unwrap() = None;
     }
     app.emit("analysis-result", &card).map_err(|e| e.to_string())?;
     let ms = t0.elapsed().as_millis();
