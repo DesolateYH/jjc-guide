@@ -1,13 +1,34 @@
 use crate::config::{Config, SlotRect};
-use crate::model::GuideCard;
+use crate::model::{GuideCard, TalentHit};
+use crate::recognizer::SlotMatch;
 use crate::{capture, classify, guide, icons, push, recognizer};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
+
+/// 上一次阵容识别结果；热键 B 依赖它重建攻略卡。
+#[derive(Debug, Clone)]
+pub struct LastAnalysis {
+    pub own: String,
+    pub enemies: Vec<String>,
+    pub enemy_type: String,
+}
+
+/// 奇穴扫描/归属状态；每次阵容识别时整体重置。
+#[derive(Debug, Clone, Default)]
+pub struct TalentState {
+    last_seq: u64,
+    pending: Option<Vec<SlotMatch>>,
+    assigned: Vec<TalentHit>,
+}
 
 pub struct AppState {
     pub config: Mutex<Config>,
     pub icons_dir: String,
+    pub talent_icons_dir: String,
     pub data_dir: String,
+    pub last: Mutex<Option<LastAnalysis>>,
+    pub talent: Mutex<TalentState>,
     /// 最近一次识别/手动纠错生成的攻略卡，供热键推送使用。
     pub last_card: Mutex<Option<GuideCard>>,
 }
@@ -18,9 +39,41 @@ pub fn get_config(state: State<'_, AppState>) -> Config {
 }
 
 #[tauri::command]
-pub fn set_config(state: State<'_, AppState>, cfg: Config) {
+pub fn set_config(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    cfg: Config,
+) -> Result<(), String> {
+    let old = state.config.lock().unwrap().clone();
+    // 热键没变（如仅改 own_combo）时完全不动全局快捷键。
+    if cfg.hotkey != old.hotkey || cfg.talent_hotkey != old.talent_hotkey {
+        crate::config::validate_hotkey(&cfg.hotkey)?;
+        crate::config::validate_hotkey(&cfg.talent_hotkey)?;
+        if cfg.hotkey == cfg.talent_hotkey {
+            return Err("两个热键不能相同".into());
+        }
+        let gs = app.global_shortcut();
+        // 先注销旧的（未注册成功的旧热键注销失败可忽略），再注册新的。
+        let _ = gs.unregister(old.hotkey.as_str());
+        if old.talent_hotkey != old.hotkey {
+            let _ = gs.unregister(old.talent_hotkey.as_str());
+        }
+        if let Err(e) = gs.register(cfg.hotkey.as_str()) {
+            // 回滚：恢复旧热键，保证失败后原有热键仍可用。
+            let _ = gs.register(old.hotkey.as_str());
+            let _ = gs.register(old.talent_hotkey.as_str());
+            return Err(format!("阵容热键注册失败：{e}；已保留旧热键"));
+        }
+        if let Err(e) = gs.register(cfg.talent_hotkey.as_str()) {
+            let _ = gs.unregister(cfg.hotkey.as_str());
+            let _ = gs.register(old.hotkey.as_str());
+            let _ = gs.register(old.talent_hotkey.as_str());
+            return Err(format!("奇穴热键注册失败：{e}；已保留旧热键"));
+        }
+    }
     cfg.save();
     *state.config.lock().unwrap() = cfg;
+    Ok(())
 }
 
 #[tauri::command]

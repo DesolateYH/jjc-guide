@@ -76,10 +76,23 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     // 按下与松开都会触发 handler，只在按下时发起识别，避免重复。
                     if event.state == ShortcutState::Pressed {
-                        let _ = app.emit("trigger-analyze", ());
+                        // try_state：state 尚未 manage 时静默跳过，不 panic。
+                        let Some(state) = app.try_state::<commands::AppState>() else {
+                            return;
+                        };
+                        let cfg = state.config.lock().unwrap().clone();
+                        match config::hotkey_action(&cfg.hotkey, &cfg.talent_hotkey, shortcut) {
+                            Some("analyze") => {
+                                let _ = app.emit("trigger-analyze", ());
+                            }
+                            Some("talent") => {
+                                let _ = app.emit("trigger-talent-analyze", ());
+                            }
+                            _ => {}
+                        }
                     }
                 })
                 .build(),
@@ -94,13 +107,27 @@ pub fn run() {
         .setup(|app| {
             let data_dir = resolve_data_dir(app.handle());
             let icons_dir = data_dir.join("icons");
+            let talent_icons_dir = data_dir.join("talent_icons");
+            let cfg = config::Config::load();
             app.manage(commands::AppState {
-                config: Mutex::new(config::Config::load()),
-                last_card: Mutex::new(None),
+                config: Mutex::new(cfg.clone()),
                 icons_dir: icons_dir.to_string_lossy().into_owned(),
+                talent_icons_dir: talent_icons_dir.to_string_lossy().into_owned(),
                 data_dir: data_dir.to_string_lossy().into_owned(),
+                last: Mutex::new(None),
+                talent: Mutex::new(commands::TalentState::default()),
+                last_card: Mutex::new(None),
             });
-            app.global_shortcut().register("Ctrl+Shift+G")?;
+            // 启动期热键失败只打日志不 panic：悬浮窗仍可用，可在设置里改热键重试。
+            let gs = app.global_shortcut();
+            if let Err(e) = gs.register(cfg.hotkey.as_str()) {
+                eprintln!("[jjc-guide] 阵容热键 {} 注册失败：{e}", cfg.hotkey);
+            }
+            if cfg.talent_hotkey != cfg.hotkey {
+                if let Err(e) = gs.register(cfg.talent_hotkey.as_str()) {
+                    eprintln!("[jjc-guide] 奇穴热键 {} 注册失败：{e}", cfg.talent_hotkey);
+                }
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
