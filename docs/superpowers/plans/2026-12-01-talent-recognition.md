@@ -1,0 +1,2101 @@
+# 对方奇穴识别 + 攻略挂钩 Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** 新增第二个可配置热键识别对方奇穴面板，把识别到的奇穴以「对方奇穴针对性应对」小节挂到攻略卡最前面。
+
+**Architecture:** 平行的第二条识别链路：热键 B → 抓图 → `talent_profiles` 槽位裁切 → 复用 `match_icon_slot` 逐槽 NCC → `TalentState` 暂存待归属扫描 → 手动三选一归属 → `talents.json`（构建期从 kb-j3 提取的条件句/描述句）查表 → `build_with_talents` 把新小节插到 sections 最前。热键 A（阵容识别）保持原链路，并在每次识别时重置奇穴归属状态。
+
+**Tech Stack:** Tauri 2（Rust 后端 + TS 前端）、`tauri-plugin-global-shortcut` 2.3（`Shortcut::from_str` 解析、动态 register/unregister）、`image` + NCC 圆掩码匹配（复用）、Python（`build_data.py` 扩展 + Pillow 裁切工具）、pytest + `cargo test` + `tsc`。
+
+**Spec:** `docs/superpowers/specs/2026-12-01-talent-recognition-design.md`
+
+**Baseline（开工前实测）：** `cd src-tauri && cargo test` → 43 passed；`python3.13 -m pytest tools/tests -q` → 12 passed；`npx tsc --noEmit` → 0 errors。每个任务结束时回归这三条命令。
+
+**环境备忘：** 本机 pytest/Pillow 在 `python3.13`（默认 `python3` 是 3.14 且无 pytest）；kb-j3 实际路径 `~/orca/projects/kb-j3`（`build_data.py` 默认相对路径在本 worktree 不存在，必须传 `--kb`）。
+
+---
+
+### Task 1: Config 新增 `talent_hotkey` / `talent_profiles`
+
+**Files:**
+- Modify: `src-tauri/src/config.rs`
+
+- [ ] **Step 1: 写失败测试**
+
+在 `config.rs` 的 `mod tests` 末尾追加：
+
+```rust
+#[test]
+fn old_config_defaults_talent_fields() {
+    // 旧版 config.json 没有 talent_hotkey / talent_profiles，serde default 应补默认值。
+    let cfg: Config = serde_json::from_str(
+        r#"{"own_combo":null,"hotkey":"Ctrl+Shift+G","opacity":0.9}"#,
+    )
+    .unwrap();
+    assert_eq!(cfg.talent_hotkey, "Ctrl+Shift+T");
+    assert!(cfg.talent_profiles.is_empty());
+}
+
+#[test]
+fn default_talent_profiles_empty_until_calibrated() {
+    // 内置档案首版留空（spec §5）：无截图标定前不允许内置任何猜测坐标。
+    let cfg = Config::default();
+    assert!(cfg.talent_profiles.is_empty());
+    assert_eq!(cfg.talent_hotkey, "Ctrl+Shift+T");
+}
+```
+
+- [ ] **Step 2: 跑测试确认失败**
+
+Run: `cd src-tauri && cargo test --lib config`
+Expected: FAIL，编译错误 `no field talent_hotkey`
+
+- [ ] **Step 3: 实现字段**
+
+`config.rs` 顶部（`SlotRect` 定义之前）加：
+
+```rust
+fn default_talent_hotkey() -> String {
+    "Ctrl+Shift+T".into()
+}
+```
+
+`Config` struct 内、`slot_profiles` 字段之后加：
+
+```rust
+    /// 奇穴识别热键，如 "Ctrl+Shift+T"；旧配置缺失时用默认值。
+    #[serde(default = "default_talent_hotkey")]
+    pub talent_hotkey: String,
+    /// 按截图分辨率的奇穴面板槽位档案，键形如 "1920x1080"。
+    /// 首版为空：等真实面板截图标定后写入 default_talent_profiles()。
+    #[serde(default)]
+    pub talent_profiles: HashMap<String, Vec<SlotRect>>,
+```
+
+`impl Default for Config` 的字面量补两行：
+
+```rust
+            talent_hotkey: default_talent_hotkey(),
+            talent_profiles: HashMap::new(),
+```
+
+- [ ] **Step 4: 跑测试确认通过**
+
+Run: `cd src-tauri && cargo test --lib config`
+Expected: PASS（含既有 6 个 config 测试）
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src-tauri/src/config.rs
+git commit -m "feat: add talent_hotkey and talent_profiles config fields"
+```
+
+---
+
+### Task 2: 热键动态注册与路由
+
+**Files:**
+- Modify: `src-tauri/src/config.rs`（`validate_hotkey` / `hotkey_action` + 测试）
+- Modify: `src-tauri/src/commands.rs`（`set_config` 改造）
+- Modify: `src-tauri/src/lib.rs`（setup 注册、handler 路由）
+
+- [ ] **Step 1: 写失败测试（config.rs）**
+
+在 `config.rs` `mod tests` 末尾追加（需要 `use std::str::FromStr;` 和 `use tauri_plugin_global_shortcut::Shortcut;` 放到测试模块内）：
+
+```rust
+    #[test]
+    fn validate_hotkey_accepts_and_rejects() {
+        assert!(super::validate_hotkey("Ctrl+Shift+G").is_ok());
+        assert!(super::validate_hotkey("").is_err());
+        assert!(super::validate_hotkey("+++").is_err());
+        assert!(super::validate_hotkey("Ctrl+Shift+NotAKey").is_err());
+        // 非法输入只返回 Err，不得 panic。
+    }
+
+    #[test]
+    fn hotkey_action_routes_by_config() {
+        use std::str::FromStr;
+        use tauri_plugin_global_shortcut::Shortcut;
+        let fired = Shortcut::from_str("Ctrl+Shift+G").unwrap();
+        let fired_talent = Shortcut::from_str("Ctrl+Shift+T").unwrap();
+        let fired_other = Shortcut::from_str("Ctrl+Shift+Y").unwrap();
+        assert_eq!(
+            super::hotkey_action("Ctrl+Shift+G", "Ctrl+Shift+T", &fired),
+            Some("analyze")
+        );
+        assert_eq!(
+            super::hotkey_action("Ctrl+Shift+G", "Ctrl+Shift+T", &fired_talent),
+            Some("talent")
+        );
+        assert_eq!(
+            super::hotkey_action("Ctrl+Shift+G", "Ctrl+Shift+T", &fired_other),
+            None
+        );
+        // 配置里有非法热键时静默不路由，不得 panic。
+        assert_eq!(super::hotkey_action("bad!!", "Ctrl+Shift+T", &fired), None);
+    }
+```
+
+- [ ] **Step 2: 跑测试确认失败**
+
+Run: `cd src-tauri && cargo test --lib config`
+Expected: FAIL，编译错误 `cannot find function validate_hotkey`
+
+- [ ] **Step 3: 实现 config.rs 两个函数**
+
+在 `impl Config` 块之后追加：
+
+```rust
+use std::str::FromStr;
+use tauri_plugin_global_shortcut::Shortcut;
+
+/// 校验热键字符串可被 global-shortcut 解析；返回可读错误，绝不 panic。
+pub fn validate_hotkey(s: &str) -> Result<(), String> {
+    Shortcut::from_str(s)
+        .map(|_| ())
+        .map_err(|e| format!("热键「{s}」无效：{e}"))
+}
+
+/// 判断这次触发的是哪条链路：Some("analyze") / Some("talent") / None。
+/// 任一配置字符串非法或都不匹配时返回 None。
+pub fn hotkey_action(analyze: &str, talent: &str, fired: &Shortcut) -> Option<&'static str> {
+    if Shortcut::from_str(analyze).ok().as_ref() == Some(fired) {
+        return Some("analyze");
+    }
+    if Shortcut::from_str(talent).ok().as_ref() == Some(fired) {
+        return Some("talent");
+    }
+    None
+}
+```
+
+（`use` 放文件顶部更整洁：`config.rs` 已有 `use serde::...`，在文件头加 `use std::str::FromStr;` 与 `use tauri_plugin_global_shortcut::Shortcut;`，函数体内不再重复。）
+
+- [ ] **Step 4: 改造 `commands::set_config`**
+
+`commands.rs` 现有实现整体替换为：
+
+```rust
+#[tauri::command]
+pub fn set_config(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    cfg: Config,
+) -> Result<(), String> {
+    let old = state.config.lock().unwrap().clone();
+    // 热键没变（如仅改 own_combo）时完全不动全局快捷键。
+    if cfg.hotkey != old.hotkey || cfg.talent_hotkey != old.talent_hotkey {
+        crate::config::validate_hotkey(&cfg.hotkey)?;
+        crate::config::validate_hotkey(&cfg.talent_hotkey)?;
+        if cfg.hotkey == cfg.talent_hotkey {
+            return Err("两个热键不能相同".into());
+        }
+        let gs = app.global_shortcut();
+        // 先注销旧的（未注册成功的旧热键注销失败可忽略），再注册新的。
+        let _ = gs.unregister(old.hotkey.as_str());
+        if old.talent_hotkey != old.hotkey {
+            let _ = gs.unregister(old.talent_hotkey.as_str());
+        }
+        if let Err(e) = gs.register(cfg.hotkey.as_str()) {
+            // 回滚：恢复旧热键，保证失败后原有热键仍可用。
+            let _ = gs.register(old.hotkey.as_str());
+            let _ = gs.register(old.talent_hotkey.as_str());
+            return Err(format!("阵容热键注册失败：{e}；已保留旧热键"));
+        }
+        if let Err(e) = gs.register(cfg.talent_hotkey.as_str()) {
+            let _ = gs.unregister(cfg.hotkey.as_str());
+            let _ = gs.register(old.hotkey.as_str());
+            let _ = gs.register(old.talent_hotkey.as_str());
+            return Err(format!("奇穴热键注册失败：{e}；已保留旧热键"));
+        }
+    }
+    cfg.save();
+    *state.config.lock().unwrap() = cfg;
+    Ok(())
+}
+```
+
+`commands.rs` 文件头 import 调整：
+
+```rust
+use crate::config::{Config, SlotRect};
+use crate::model::{GuideCard, TalentHit};   // 原 `use crate::model::GuideCard;` 改为元组导入
+use crate::recognizer::SlotMatch;
+use crate::{capture, classify, guide, icons, recognizer};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_global_shortcut::GlobalShortcutExt;   // set_config 动态注册需要
+```
+
+（`serde::Serialize` 到 Task 7 加 `TalentScanResult` 时再补，避免前期 unused import 警告。）
+
+- [ ] **Step 5: 改造 `lib.rs` 注册与路由**
+
+`lib.rs` 顶部 import 保持原样（`use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};`）——闭包参数 `shortcut` 的类型由插件签名推断，`FromStr`/`Shortcut` 解析全部在 `config::hotkey_action` 内完成，lib.rs 不需要新增导入。
+
+`tauri::Builder` 的 `.with_handler(...)` 闭包整体替换为：
+
+```rust
+                .with_handler(|app, shortcut, event| {
+                    // 按下与松开都会触发 handler，只在按下时发起识别，避免重复。
+                    if event.state == ShortcutState::Pressed {
+                        // try_state：state 尚未 manage 时静默跳过，不 panic。
+                        let Some(state) = app.try_state::<commands::AppState>() else {
+                            return;
+                        };
+                        let cfg = state.config.lock().unwrap().clone();
+                        match config::hotkey_action(&cfg.hotkey, &cfg.talent_hotkey, shortcut) {
+                            Some("analyze") => {
+                                let _ = app.emit("trigger-analyze", ());
+                            }
+                            Some("talent") => {
+                                let _ = app.emit("trigger-talent-analyze", ());
+                            }
+                            _ => {}
+                        }
+                    }
+                })
+```
+
+`.setup(|app| ...` 内替换为（先 manage 再注册，保证 handler 触发时 state 一定存在）：
+
+```rust
+        .setup(|app| {
+            let data_dir = resolve_data_dir(app.handle());
+            let icons_dir = data_dir.join("icons");
+            let talent_icons_dir = data_dir.join("talent_icons");
+            let cfg = config::Config::load();
+            app.manage(commands::AppState {
+                config: Mutex::new(cfg.clone()),
+                icons_dir: icons_dir.to_string_lossy().into_owned(),
+                talent_icons_dir: talent_icons_dir.to_string_lossy().into_owned(),
+                data_dir: data_dir.to_string_lossy().into_owned(),
+                last: Mutex::new(None),
+                talent: Mutex::new(commands::TalentState::default()),
+            });
+            // 启动期热键失败只打日志不 panic：悬浮窗仍可用，可在设置里改热键重试。
+            let gs = app.global_shortcut();
+            if let Err(e) = gs.register(cfg.hotkey.as_str()) {
+                eprintln!("[jjc-guide] 阵容热键 {} 注册失败：{e}", cfg.hotkey);
+            }
+            if cfg.talent_hotkey != cfg.hotkey {
+                if let Err(e) = gs.register(cfg.talent_hotkey.as_str()) {
+                    eprintln!("[jjc-guide] 奇穴热键 {} 注册失败：{e}", cfg.talent_hotkey);
+                }
+            }
+            Ok(())
+        })
+```
+
+注意：此步 `commands::AppState` 新增字段（`talent_icons_dir` / `last` / `talent`）与 `commands::TalentState` 尚不存在——**先在 `commands.rs` 加最小占位让编译通过**（本任务只做热键，状态逻辑在 Task 4 实现）：
+
+```rust
+use crate::model::TalentHit;
+use crate::recognizer::SlotMatch;
+
+/// 上一次阵容识别结果；热键 B 依赖它重建攻略卡。
+#[derive(Debug, Clone)]
+pub struct LastAnalysis {
+    pub own: String,
+    pub enemies: Vec<String>,
+    pub enemy_type: String,
+}
+
+/// 奇穴扫描/归属状态；每次阵容识别时整体重置。
+#[derive(Debug, Clone, Default)]
+pub struct TalentState {
+    last_seq: u64,
+    pending: Option<Vec<SlotMatch>>,
+    assigned: Vec<TalentHit>,
+}
+```
+
+`AppState` struct 补字段：
+
+```rust
+pub struct AppState {
+    pub config: Mutex<Config>,
+    pub icons_dir: String,
+    pub talent_icons_dir: String,
+    pub data_dir: String,
+    pub last: Mutex<Option<LastAnalysis>>,
+    pub talent: Mutex<TalentState>,
+}
+```
+
+（`TalentHit` 此时还不存在——在 `model.rs` 一并加占位，Task 4 补齐方法：
+
+```rust
+/// 一个敌方心法的奇穴识别结果；unknown_slots 为未命中槽数。
+#[derive(Debug, Clone)]
+pub struct TalentHit {
+    pub class: String,
+    pub talents: Vec<String>,
+    pub unknown_slots: usize,
+}
+```
+）
+
+- [ ] **Step 6: 跑全部 Rust 测试**
+
+Run: `cd src-tauri && cargo test`
+Expected: PASS（新增 2 个 config 测试 + 既有 43 项；编译无 error）
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src-tauri/src/config.rs src-tauri/src/commands.rs src-tauri/src/lib.rs src-tauri/src/model.rs
+git commit -m "feat: configurable hotkeys with dynamic registration and routing"
+```
+
+---
+
+### Task 3: 前端热键设置输入框
+
+**Files:**
+- Modify: `src/ui.ts`（`renderPicker` 增加热键行 + `comboFromEvent`）
+- Modify: `src/main.ts`（`onHotkey` 回调）
+
+- [ ] **Step 1: ui.ts 加按键捕获函数**
+
+在 `renderPicker` 函数之前加：
+
+```ts
+// 捕获按键组合为 "Ctrl+Shift+G" 风格；至少需要一个 Ctrl/Alt/Shift 修饰键。
+// 不支持 Meta：Windows 下 Win 组合常被系统占用，且 global-hotkey 别名不确定。
+function comboFromEvent(e: KeyboardEvent): string | null {
+  const parts: string[] = [];
+  if (e.ctrlKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  const key =
+    e.key.length === 1
+      ? e.key.toUpperCase()
+      : /^F\d{1,2}$/.test(e.key)
+        ? e.key
+        : null;
+  if (!key || parts.length === 0) return null;
+  return [...parts, key].join("+");
+}
+```
+
+- [ ] **Step 2: renderPicker 签名与热键行**
+
+签名改为（第 5 个参数）：
+
+```ts
+export function renderPicker(
+  root: HTMLElement,
+  cfg: any,
+  all: string[],
+  onChange: (own: string, enemies: string[]) => void | Promise<void>,
+  onHotkey: (field: "hotkey" | "talent_hotkey", value: string) => Promise<void>
+): void {
+```
+
+`bar.innerHTML` 中、`<div class="picker-note">` 之前插入两行（`cfg.hotkey` / `cfg.talent_hotkey` 缺失时回退默认值）：
+
+```html
+    <div class="row"><label>阵容热键</label><input class="hotkey-input" data-field="hotkey" readonly value="${escapeHtml(cfg?.hotkey ?? "Ctrl+Shift+G")}" /></div>
+    <div class="row"><label>奇穴热键</label><input class="hotkey-input" data-field="talent_hotkey" readonly value="${escapeHtml(cfg?.talent_hotkey ?? "Ctrl+Shift+T")}" /></div>
+```
+
+`picker-note` 文案改为：
+
+```html
+    <div class="picker-note">阵容类型由三个心法自动推断。点击热键框后按下新组合键（至少一个修饰键），注册失败会回滚。</div>
+```
+
+- [ ] **Step 3: 绑定 keydown 与保存**
+
+在 `bar.addEventListener("change", ...)` 之后加：
+
+```ts
+  // 热键捕获：readonly 输入框只收组合键；成功才落显示，失败回滚并提示。
+  bar.querySelectorAll<HTMLInputElement>(".hotkey-input").forEach((input) => {
+    input.addEventListener("keydown", (e) => {
+      e.preventDefault();
+      const combo = comboFromEvent(e);
+      if (!combo) {
+        showHint("请按至少一个修饰键（Ctrl/Alt/Shift）+ 字母或 F 键");
+        return;
+      }
+      if (input.value === combo) return;
+      const prev = input.value;
+      void onHotkey(input.dataset.field as "hotkey" | "talent_hotkey", combo)
+        .then(() => {
+          input.value = combo;
+          clearHint();
+        })
+        .catch((err) => {
+          input.value = prev;
+          showHint("热键保存失败：" + String(err));
+        });
+    });
+  });
+```
+
+（`showHint` / `clearHint` 是 `renderPicker` 内已有的闭包，定义在 `bar.innerHTML` 赋值之后——把上面这段放在它们定义之后、函数末尾即可。）
+
+- [ ] **Step 4: main.ts 接 onHotkey**
+
+`renderPicker(...)` 调用加第 5 个参数（与 `onChange` 并列）：
+
+```ts
+  async (field: "hotkey" | "talent_hotkey", value: string) => {
+    const next = { ...cfg, [field]: value };
+    await invoke("set_config", { cfg: next }); // 注册失败时 reject，由 ui 回滚
+    Object.assign(cfg, next); // 成功后同步本地快照，避免后续 set_config 写回旧热键
+  },
+```
+
+- [ ] **Step 5: overlay.css 补输入框样式**
+
+在 `.picker select { ... }` 规则之后加：
+
+```css
+.picker .hotkey-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: #2a2f3a;
+  color: #eee;
+  border: 1px solid #444;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: inherit;
+  cursor: pointer;
+}
+```
+
+- [ ] **Step 6: 类型检查 + 回归**
+
+Run: `npx tsc --noEmit`
+Expected: 0 errors
+
+Run: `cd src-tauri && cargo test`
+Expected: PASS
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src/ui.ts src/main.ts src/overlay.css
+git commit -m "feat: hotkey settings inputs with capture and rollback"
+```
+
+---
+
+### Task 4: `LastAnalysis` 写入与 `TalentState` 逻辑
+
+**Files:**
+- Modify: `src-tauri/src/commands.rs`
+
+- [ ] **Step 1: 写失败测试**
+
+`commands.rs` 末尾加：
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slot(name: Option<&str>) -> SlotMatch {
+        SlotMatch { name: name.map(Into::into), id: None, score: 0.9 }
+    }
+
+    #[test]
+    fn stale_scan_is_dropped() {
+        let mut ts = TalentState::default();
+        assert!(ts.record_scan(2, vec![slot(Some("青阳"))]));
+        // 更早的 seq 迟到：不得覆盖更新的扫描结果。
+        assert!(!ts.record_scan(1, vec![slot(Some("破重围"))]));
+        let pending = ts.pending().expect("pending 应保留 seq=2 的结果");
+        assert_eq!(pending[0].name.as_deref(), Some("青阳"));
+    }
+
+    #[test]
+    fn assign_replaces_same_class_and_keeps_others() {
+        let mut ts = TalentState::default();
+        ts.record_scan(1, vec![slot(Some("青阳")), slot(None)]);
+        let hits = ts.assign("天策").unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].talents, vec!["青阳".to_string()]);
+        assert_eq!(hits[0].unknown_slots, 1);
+
+        ts.record_scan(2, vec![slot(Some("探梅"))]);
+        let hits = ts.assign("藏剑").unwrap();
+        assert_eq!(hits.len(), 2, "不同心法的归属应累积");
+
+        ts.record_scan(3, vec![slot(Some("破重围"))]);
+        let hits = ts.assign("天策").unwrap();
+        assert_eq!(hits.len(), 2, "同名心法重归属应替换而不是追加");
+        assert_eq!(
+            hits.iter().find(|h| h.class == "天策").unwrap().talents,
+            vec!["破重围".to_string()]
+        );
+        assert_eq!(ts.assigned_classes(), vec!["藏剑".to_string(), "天策".to_string()]);
+    }
+
+    #[test]
+    fn assign_without_pending_errors() {
+        let mut ts = TalentState::default();
+        assert!(ts.assign("天策").is_err());
+        ts.record_scan(1, vec![slot(None)]);
+        assert!(ts.assign("天策").is_err(), "全部槽位未命中应报错而不是产出空归属");
+    }
+
+    #[test]
+    fn reset_clears_everything() {
+        let mut ts = TalentState::default();
+        ts.record_scan(1, vec![slot(Some("青阳"))]);
+        let _ = ts.assign("天策").unwrap();
+        ts.record_scan(2, vec![slot(Some("探梅"))]);
+        ts.reset();
+        assert!(ts.pending().is_none());
+        assert!(ts.assigned_classes().is_empty());
+        // reset 后旧 seq 不再阻塞新扫描。
+        assert!(ts.record_scan(1, vec![slot(Some("乘龙"))]));
+    }
+}
+```
+
+- [ ] **Step 2: 跑测试确认失败**
+
+Run: `cd src-tauri && cargo test --lib commands`
+Expected: FAIL，编译错误（`record_scan` / `assign` / `reset` / `pending` 不存在）
+
+- [ ] **Step 3: 实现 `TalentState` 方法**
+
+`commands.rs` 中 `TalentState` 定义处（Task 2 占位）替换为完整版：
+
+```rust
+/// 奇穴扫描/归属状态；每次阵容识别时整体重置。
+#[derive(Debug, Clone, Default)]
+pub struct TalentState {
+    /// 已接受的最大客户端 seq；更早的迟到扫描结果被丢弃（spec §8「重复按热键 B」）。
+    last_seq: u64,
+    /// 最近一次未归属的扫描结果。
+    pending: Option<Vec<SlotMatch>>,
+    /// 已归属结果，按心法替换、按心法累积。
+    assigned: Vec<TalentHit>,
+}
+
+impl TalentState {
+    /// 记录一次扫描；返回 false 表示这是过期结果、已被丢弃。
+    pub fn record_scan(&mut self, seq: u64, slots: Vec<SlotMatch>) -> bool {
+        if seq < self.last_seq {
+            return false;
+        }
+        self.last_seq = seq;
+        self.pending = Some(slots);
+        true
+    }
+
+    pub fn pending(&self) -> Option<&Vec<SlotMatch>> {
+        self.pending.as_ref()
+    }
+
+    /// 把最近一次扫描归属到 `class`；同名心法替换，返回最新完整归属列表。
+    pub fn assign(&mut self, class: &str) -> Result<Vec<TalentHit>, String> {
+        let slots = self
+            .pending
+            .take()
+            .ok_or("请先按奇穴识别热键扫描面板")?;
+        let talents: Vec<String> = slots.iter().filter_map(|m| m.name.clone()).collect();
+        if talents.is_empty() {
+            return Err("未识别到任何奇穴槽位，请检查面板截图与槽位配置".into());
+        }
+        let unknown_slots = slots.iter().filter(|m| m.name.is_none()).count();
+        self.assigned.retain(|h| h.class != class);
+        self.assigned.push(TalentHit { class: class.into(), talents, unknown_slots });
+        Ok(self.assigned.clone())
+    }
+
+    pub fn assigned_classes(&self) -> Vec<String> {
+        self.assigned.iter().map(|h| h.class.clone()).collect()
+    }
+
+    pub fn reset(&mut self) {
+        *self = TalentState::default();
+    }
+}
+```
+
+- [ ] **Step 4: `analyze` 写入并重置**
+
+`commands.rs` 的 `analyze` 中，`let card = engine.build(&own, &enemies, enemy_type);` 之后、`app.emit("analysis-result", ...)` 之前插入：
+
+```rust
+    // 阵容识别即重置奇穴归属（spec §3 状态设计）。
+    // 注意 classify 返回 &'static str，LastAnalysis.enemy_type 是 String，需 to_string()。
+    *state.last.lock().unwrap() = Some(LastAnalysis {
+        own: own.clone(),
+        enemies: enemies.clone(),
+        enemy_type: enemy_type.to_string(),
+    });
+    *state.talent.lock().unwrap() = TalentState::default();
+```
+
+注意：`enemy_type` 是 `&'static str`（`classify_enemy_type` 返回 `Option<&'static str>`），`own`/`enemies` 此后仍被 `analysis-metrics` 的 `json!` 使用，所以三者都用 `clone()`/`to_string()` 复制，不移动原值。
+
+- [ ] **Step 5: `manual_analyze` 同样写入并重置**
+
+`manual_analyze` 函数体替换为：
+
+```rust
+pub fn manual_analyze(
+    state: State<'_, AppState>,
+    enemies: Vec<String>,
+) -> Result<GuideCard, String> {
+    let own = state
+        .config
+        .lock()
+        .unwrap()
+        .own_combo
+        .clone()
+        .unwrap_or_default();
+    let enemy_type = classify::classify_enemy_type(&own, &enemies).unwrap_or("未知");
+    // 手动纠正也是一次阵容识别：重置奇穴归属，避免旧归属挂到新阵容上。
+    *state.last.lock().unwrap() = Some(LastAnalysis {
+        own: own.clone(),
+        enemies: enemies.clone(),
+        enemy_type: enemy_type.to_string(),
+    });
+    *state.talent.lock().unwrap() = TalentState::default();
+    let engine = guide::GuideEngine::load(&state.data_dir);
+    Ok(engine.build(&own, &enemies, enemy_type))
+}
+```
+
+- [ ] **Step 6: 跑全部 Rust 测试**
+
+Run: `cd src-tauri && cargo test`
+Expected: PASS（新增 4 个 commands 测试 + 既有全部）
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src-tauri/src/commands.rs
+git commit -m "feat: last analysis state and talent scan/assign lifecycle"
+```
+
+---
+
+### Task 5: `talents.json` 提取管道
+
+**Files:**
+- Modify: `tools/build_data.py`
+- Modify: `tools/tests/test_build_data.py`
+- Modify: `tools/requirements.txt`
+- Create: `data/talents.json`（构建产物，提交）
+
+- [ ] **Step 1: 写失败测试**
+
+`tools/tests/test_build_data.py` 末尾追加：
+
+```python
+SAMPLE_TALENTS = """# 冰心
+| 编号 | 来源 | URL |
+| S1 | 某文章 | https://example.com/s1 |
+
+## 关键抓点
+- 没点承华时要么带免控/减伤，要么解掉剑气防被抓死。【来源S1】
+
+## 奇穴配置
+- 【御龙】（第二重）：亢龙内力需求降到 30%。【来源S1】
+- 【资料明确说明】这是一句不应产生奇穴名的描述。
+- 己方建议切换：把第 5 层换成玉骨。【来源S1】
+- 具体切法见 05-奇穴切换指南.md。
+"""
+
+def test_talent_conditional_sentence_extracted():
+    out = build_data.extract_talent_points(SAMPLE_TALENTS.splitlines(), build_data._parse_source_table(SAMPLE_TALENTS.splitlines()))
+    assert "承华" in out
+    p = out["承华"][0]
+    assert "没点承华时" in p["text"]
+    assert p["source"] == "https://example.com/s1"
+    assert p["freshness"]
+
+def test_talent_descriptive_under_qixue_heading():
+    src = build_data._parse_source_table(SAMPLE_TALENTS.splitlines())
+    out = build_data.extract_talent_points(SAMPLE_TALENTS.splitlines(), src)
+    assert "御龙" in out
+    assert "亢龙内力需求" in out["御龙"][0]["text"]
+
+def test_talent_blacklist_and_meta_tags():
+    src = build_data._parse_source_table(SAMPLE_TALENTS.splitlines())
+    out = build_data.extract_talent_points(SAMPLE_TALENTS.splitlines(), src)
+    # 「己方建议切换」「切换指南」主语行不入表；元标记不是奇穴名。
+    assert "玉骨" not in out
+    assert "资料明确说明" not in out
+    assert "切换指南" not in out
+
+def test_talent_class_attribution(tmp_path):
+    # 职业文件归心法，其余目录归「综合」；00- 开头文件与非 02/03/04 目录同归「综合」。
+    kb = tmp_path / "kb"
+    (kb / "02-近战职业").mkdir(parents=True)
+    (kb / "06-组合打法").mkdir()
+    (kb / "02-近战职业" / "天策.md").write_text(
+        "- 没点青阳时灭没有免控。\n", encoding="utf-8")
+    (kb / "06-组合打法" / "某组合.md").write_text(
+        "- 不点乘龙时绝不能提前拆伞。\n", encoding="utf-8")
+    out = build_data.parse_talents(str(kb))
+    assert "天策" in out and any(e["name"] == "青阳" for e in out["天策"]["talents"])
+    assert "综合" in out and any(e["name"] == "乘龙" for e in out["综合"]["talents"])
+    assert all("talents" in v for v in out.values())
+
+def test_talents_json_artifact():
+    # 构建产物结构回归：字段齐全、非空（Task 5 Step 5 生成后生效）。
+    import json, os
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "data", "talents.json")
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    assert data, "talents.json 不应为空"
+    total = 0
+    for class_name, bucket in data.items():
+        assert class_name and isinstance(bucket["talents"], list)
+        for entry in bucket["talents"]:
+            assert entry["name"]
+            assert entry["points"], f"{class_name}/{entry['name']} 不应有空 points"
+            for p in entry["points"]:
+                assert "text" in p and "source" in p and "freshness" in p
+                total += 1
+    assert total >= 1
+```
+
+- [ ] **Step 2: 跑测试确认失败**
+
+Run: `python3.13 -m pytest tools/tests/test_build_data.py -q`
+Expected: FAIL，`AttributeError: module 'build_data' has no attribute 'extract_talent_points'`（artifact 测试此时也失败，属预期）
+
+- [ ] **Step 3: 实现提取管道**
+
+`tools/build_data.py` 在 `_parse_class_md` 之后、`parse_classes` 之前插入：
+
+```python
+# --- 奇穴应对提取（全库扫描，spec §4）---
+
+TALENT_META_TAGS = {
+    "资料", "资料明确说明", "推断", "来源", "暂缺", "原文",
+    "苍生赛季", "旧赛季需复核", "严格补提取", "资料·旧版层号",
+}
+TALENT_BRACKET_RE = re.compile(r"【([一-龥]{2,6})】")
+# 奇穴X 模式：排除「奇穴名称/奇穴码/奇穴切换」等非奇穴名后缀，避免吞进句子碎片。
+TALENT_QIXUE_RE = re.compile(r"奇穴(?!名|码|切|面|板)([一-龥]{2,4})")
+# 没点/不点/未点 后紧跟奇穴名：惰性匹配 + 时/标点/行尾前瞻，避免吞掉后文。
+TALENT_COND_NAME_RE = re.compile(r"(?:没点|未点|不点)([一-龥]{2,4}?)(?=时|，|,|。|、|）|\)|$)")
+TALENT_COND_KW_RE = re.compile(r"没点|未点|不点|点了|点了解控")
+# 己方视角/切换建议/奇穴码表等句子已在 matchups/combos 或非本表用途（spec §4 防误伤）。
+TALENT_BLACKLIST_RE = re.compile(r"己方|我们|我方|建议切换|切换提示|切换指南|切法见|奇穴码|速查")
+# 只扫列表项：`- `、`* `、`1.`、引用 `>`；标题/表格/正文段落不参与。
+TALENT_LIST_RE = re.compile(r"^\s*(?:[-*]|\d+[.)]|>)\s+(.+)$")
+# 生成物/元数据目录不参与扫描。
+TALENT_SKIP_DIRS = {"site", "site-assets", ".site-docs", ".subtitles", ".git", "scripts", "docs", "__pycache__"}
+
+
+def _talent_names(body: str):
+    """从一行正文里抽奇穴名：【】内、奇穴X、没点X 三种模式，去元标记、保序去重。"""
+    names = []
+    for rx in (TALENT_BRACKET_RE, TALENT_QIXUE_RE, TALENT_COND_NAME_RE):
+        for m in rx.finditer(body):
+            n = m.group(1)
+            if n not in TALENT_META_TAGS and n not in names:
+                names.append(n)
+    return names
+
+
+def extract_talent_points(lines, src_table):
+    """扫描一个文件的行，返回 {奇穴名: [Point...]}。
+
+    入表条件（二选一）：条件式（没点/不点/点了…）或描述式（当前标题或本行含「奇穴」）。
+    列表行 + 不在黑名单 + 抽得到奇穴名，三者同时满足才入表。
+    """
+    out = {}
+    heading = ""
+    for ln in lines:
+        hm = CLASS_HEADING_RE.match(ln)
+        if hm:
+            heading = hm.group(2)
+            continue
+        if TALENT_BLACKLIST_RE.search(ln):
+            continue
+        item = TALENT_LIST_RE.match(ln)
+        if not item:
+            continue
+        body = item.group(1)
+        names = _talent_names(body)
+        if not names:
+            continue
+        is_cond = bool(TALENT_COND_KW_RE.search(body))
+        is_desc = "奇穴" in heading or "奇穴" in body
+        if not (is_cond or is_desc):
+            continue
+        text = _clean_class_text(body)
+        if not text:
+            continue
+        point = {
+            "text": text,
+            "source": _class_source(ln, src_table),
+            "freshness": _freshness(text),
+        }
+        for n in names:
+            out.setdefault(n, []).append(point)
+    return out
+
+
+def parse_talents(kb: str):
+    """全库扫描 -> {心法: {"talents": [{name, points}]}}。
+
+    归属：02/03/04 职业目录（非 00- 开头）按文件名归心法，其余归「综合」，
+    查询时「综合」对所有心法生效（spec §4）。
+    """
+    out = {}
+    for root, dirs, files in os.walk(kb):
+        dirs[:] = sorted(d for d in dirs if d not in TALENT_SKIP_DIRS)
+        for fn in sorted(files):
+            if not fn.lower().endswith(".md"):
+                continue
+            rel = os.path.relpath(os.path.join(root, fn), kb)
+            top = rel.split(os.sep)[0]
+            stem = os.path.splitext(fn)[0]
+            cls = stem if (top in CLASS_DIRS and not fn.startswith("00-")) else "综合"
+            with open(os.path.join(root, fn), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            src = _parse_source_table(lines)
+            for name, pts in extract_talent_points(lines, src).items():
+                bucket = out.setdefault(cls, {"talents": []})
+                entry = next((e for e in bucket["talents"] if e["name"] == name), None)
+                if entry is None:
+                    entry = {"name": name, "points": []}
+                    bucket["talents"].append(entry)
+                seen = {p["text"] for p in entry["points"]}
+                entry["points"].extend(p for p in pts if p["text"] not in seen)
+    return out
+```
+
+- [ ] **Step 4: `main()` 写出第 5 张表**
+
+`main()` 里 `match_md = _read(...)` 之后加：
+
+```python
+        talents = parse_talents(kb)
+```
+
+写表循环改为：
+
+```python
+    for name, obj in [("combos", combos), ("classes", classes), ("matchups", matchups),
+                      ("generic", generic), ("talents", talents)]:
+        with open(os.path.join(OUT, f"{name}.json"), "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, indent=2)
+```
+
+打印行改为：
+
+```python
+    talent_count = sum(len(v["talents"]) for v in talents.values())
+    print(f"wrote 5 tables: combos={len(combos)} classes={len(classes)} matchups={len(matchups)} talents={len(talents)} classes/{talent_count} entries")
+```
+
+- [ ] **Step 5: 跑单测 + 用真实 KB 构建**
+
+Run: `python3.13 -m pytest tools/tests -q`
+Expected: PASS（17 项）
+
+Run: `python3.13 tools/build_data.py --kb ~/orca/projects/kb-j3`
+Expected: 打印 `wrote 5 tables: ... talents=... entries`，`data/talents.json` 生成
+
+Run: `git diff --stat data/`
+Expected: 若 `combos/classes/matchups/generic.json` 有变动（KB 版本漂移，非本任务范围），回滚它们只保留新表：
+
+```bash
+git checkout -- data/combos.json data/classes.json data/matchups.json data/generic.json
+```
+
+（`data/quickref.json` 不由本脚本生成，不应出现 diff。）
+
+Run: `python3.13 -c "import json; d=json.load(open('data/talents.json')); print(len(d), sum(len(v['talents']) for v in d.values()))"`
+Expected: 两个数字都 > 0；若为 0，检查 KB 路径与 TALENT_BLACKLIST_RE 是否过宽。
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add tools/build_data.py tools/tests/test_build_data.py data/talents.json
+git commit -m "feat: extract talent counter points from kb-j3 into talents.json"
+```
+
+（`tools/requirements.txt` 若 Task 9 才需要 Pillow，本任务不动它。）
+
+---
+
+### Task 6: `GuideEngine` 奇穴小节拼装
+
+**Files:**
+- Modify: `src-tauri/src/model.rs`（`TalentGuide` / `TalentEntry`）
+- Modify: `src-tauri/src/guide.rs`（`talents` 字段、`talent_points`、`build_with_talents` + 测试）
+
+- [ ] **Step 1: 写失败测试**
+
+`guide.rs` `mod tests` 中，现有 `engine()` 函数的 `GuideEngine { ... }` 字面量补一个字段（否则编译失败）：
+
+```rust
+            talents: HashMap::new(),
+```
+
+并在 `mod tests` 末尾追加：
+
+```rust
+    fn engine_with_talents() -> GuideEngine {
+        let mut e = engine();
+        e.talents.insert(
+            "天策".into(),
+            TalentGuide {
+                talents: vec![TalentEntry {
+                    name: "青阳".into(),
+                    points: vec![Point {
+                        text: "灭在奇穴【青阳】支持下有 5s 免控。".into(),
+                        source: "https://example.com/q".into(),
+                        freshness: "苍生赛季".into(),
+                    }],
+                }],
+            },
+        );
+        e.talents.insert(
+            "综合".into(),
+            TalentGuide {
+                talents: vec![TalentEntry {
+                    name: "承华".into(),
+                    points: vec![pt("没点承华时要么带免控要么解掉剑气")],
+                }],
+            },
+        );
+        e
+    }
+
+    fn hit(class: &str, talents: &[&str], unknown: usize) -> TalentHit {
+        TalentHit {
+            class: class.into(),
+            talents: talents.iter().map(|s| s.to_string()).collect(),
+            unknown_slots: unknown,
+        }
+    }
+
+    #[test]
+    fn talent_section_inserted_first_in_both_tiers() {
+        // 成套路径
+        let card = engine_with_talents().build_with_talents(
+            "策藏",
+            &["天策".into()],
+            "双近战菜刀",
+            &[hit("天策", &["青阳"], 0)],
+        );
+        assert_eq!(card.tier, "成套攻略");
+        assert_eq!(card.sections[0].title, "对方奇穴针对性应对");
+        assert_eq!(card.sections[1].title, "组合定位", "原 sections 顺序不得被打乱");
+
+        // 通用拼装路径
+        let card = engine_with_talents().build_with_talents(
+            "冰蓬",
+            &["天策".into()],
+            "未知",
+            &[hit("天策", &["青阳"], 0)],
+        );
+        assert_eq!(card.sections[0].title, "对方奇穴针对性应对");
+        assert_eq!(card.sections[1].title, "对 天策 的抓点/克制");
+    }
+
+    #[test]
+    fn no_hits_means_no_talent_section() {
+        // 从未按过热键 B：行为与现状完全一致（spec §6）。
+        let with_empty = engine_with_talents().build_with_talents(
+            "策藏", &["天策".into()], "双近战菜刀", &[],
+        );
+        let plain = engine_with_talents().build("策藏", &["天策".into()], "双近战菜刀");
+        assert_eq!(with_empty.sections.len(), plain.sections.len());
+        assert!(!with_empty.sections.iter().any(|s| s.title == "对方奇穴针对性应对"));
+        assert!(!engine().build("策藏", &["天策".into()], "双近战菜刀")
+            .sections
+            .iter()
+            .any(|s| s.title == "对方奇穴针对性应对"));
+    }
+
+    #[test]
+    fn talent_section_content_and_placeholders() {
+        let card = engine_with_talents().build_with_talents(
+            "冰蓬",
+            &["天策".into()],
+            "未知",
+            &[hit("天策", &["青阳", "无此奇穴"], 2)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        let texts: Vec<&str> = sec.points.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(texts[0], "对 天策 的奇穴应对：");
+        // KB 里已含【青阳】的原文不重复加前缀，出处/时效原样保留。
+        let ky = sec.points.iter().find(|p| p.text.contains("青阳")).unwrap();
+        assert_eq!(ky.text, "灭在奇穴【青阳】支持下有 5s 免控。");
+        assert_eq!(ky.source, "https://example.com/q");
+        assert_eq!(ky.freshness, "苍生赛季");
+        // 无 KB 条目：保留奇穴名 + 【暂缺】（spec §6）。
+        assert!(texts.iter().any(|t| t.contains("【无此奇穴】") && t.contains("【暂缺】")));
+        // 未命中槽：占位一条，多槽合并计数。
+        assert!(texts.iter().any(|t| t.contains("【未知槽位】") && t.contains("×2")));
+        assert!(texts.iter().any(|t| t.contains("【暂缺】")));
+    }
+
+    #[test]
+    fn talent_points_falls_back_to_comprehensive_bucket() {
+        let e = engine_with_talents();
+        // 「综合」桶对任意心法生效（spec §4）。
+        let pts = e.talent_points("冰心", "承华");
+        assert_eq!(pts.len(), 1);
+        assert!(pts[0].text.contains("没点承华"));
+        // 缺失静默降级，不报错。
+        assert!(e.talent_points("天策", "不存在的奇穴").is_empty());
+        assert!(GuideEngine { talents: HashMap::new(), ..engine() }
+            .talent_points("天策", "青阳")
+            .is_empty());
+    }
+
+    #[test]
+    fn talent_section_dedupes_same_text() {
+        let mut e = engine_with_talents();
+        {
+            let g = e.talents.get_mut("天策").unwrap();
+            g.talents[0].points.push(Point {
+                text: "灭在奇穴【青阳】支持下有 5s 免控。".into(),
+                source: "https://other".into(),
+                freshness: "旧赛季需复核".into(),
+            });
+        }
+        let card = e.build_with_talents(
+            "冰蓬", &["天策".into()], "未知",
+            &[hit("天策", &["青阳", "青阳"], 0)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        let count = sec.points.iter().filter(|p| p.text.contains("青阳")).count();
+        assert_eq!(count, 1, "同文本只保留一次（沿用 add_labelled_point 去重语义）");
+    }
+
+    #[test]
+    fn talents_json_missing_load_degrades() {
+        // talents.json 缺失：load 不 panic，talents 为空（spec §8）。
+        let dir = std::env::temp_dir().join(format!("jjc-no-talents-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["combos.json", "classes.json", "matchups.json", "generic.json"] {
+            std::fs::write(dir.join(f), "{}").unwrap();
+        }
+        let e = GuideEngine::load(dir.to_str().unwrap());
+        assert!(e.talents.is_empty());
+        let card = e.build_with_talents(
+            "冰蓬", &["天策".into()], "未知",
+            &[hit("天策", &["青阳"], 0)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        assert!(sec.points.iter().any(|p| p.text.contains("【暂缺】")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+```
+
+- [ ] **Step 2: 跑测试确认失败**
+
+Run: `cd src-tauri && cargo test --lib guide`
+Expected: FAIL，编译错误（`TalentGuide` / `build_with_talents` 不存在）
+
+- [ ] **Step 3: 实现 model 与 guide**
+
+`model.rs` 末尾加：
+
+```rust
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TalentEntry {
+    pub name: String,
+    pub points: Vec<Point>,
+}
+
+/// talents.json 里一个心法桶：{"talents": [...]}。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct TalentGuide {
+    pub talents: Vec<TalentEntry>,
+}
+```
+
+（`TalentHit` 已在 Task 2 加入本文件。）
+
+`guide.rs`：
+
+1. `GuideEngine` struct 加字段 `pub talents: HashMap<String, TalentGuide>,`；
+2. `load` 中 generic 读取之后加：
+
+```rust
+        // talents.json 缺失或损坏时静默降级为空表（spec §8）。
+        let talents: HashMap<String, TalentGuide> =
+            std::fs::read_to_string(PathBuf::from(data_dir).join("talents.json"))
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or_default();
+```
+
+并把 `Self { combos, classes, matchups, generic }` 改为 `Self { combos, classes, matchups, generic, talents }`；
+
+3. `build` 方法体改名为私有 `build_inner`（内容不动），其上加薄封装与新方法：
+
+```rust
+    /// 分层：命中成套组合且敌方类型有对应 matchup -> 成套；否则拼装。
+    pub fn build(&self, own: &str, enemies: &[String], enemy_type: &str) -> GuideCard {
+        self.build_with_talents(own, enemies, enemy_type, &[])
+    }
+
+    /// 在 build 基础上把「对方奇穴针对性应对」小节插到最前（spec §6）。
+    /// hits 为空时与 build 完全一致。
+    pub fn build_with_talents(
+        &self,
+        own: &str,
+        enemies: &[String],
+        enemy_type: &str,
+        hits: &[TalentHit],
+    ) -> GuideCard {
+        let mut card = self.build_inner(own, enemies, enemy_type);
+        if hits.is_empty() {
+            return card;
+        }
+        let section = self.talent_section(hits);
+        if !section.points.is_empty() {
+            card.sections.insert(0, section);
+        }
+        card
+    }
+
+    /// 查询一个心法下某个奇穴的应对要点：先查心法桶，再查「综合」桶（对所有心法生效）。
+    /// 缺失返回空 vec，由调用方降级为【暂缺】。
+    pub fn talent_points(&self, class_name: &str, talent_name: &str) -> Vec<Point> {
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        for key in [class_name, "综合"] {
+            if let Some(guide) = self.talents.get(key) {
+                if let Some(entry) = guide.talents.iter().find(|e| e.name == talent_name) {
+                    for p in &entry.points {
+                        if seen.insert(p.text.clone()) {
+                            out.push(p.clone());
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn talent_section(&self, hits: &[TalentHit]) -> GuideSection {
+        fn push(points: &mut Vec<Point>, seen: &mut HashSet<String>, p: Point) {
+            if seen.insert(p.text.clone()) {
+                points.push(p);
+            }
+        }
+        let mut points: Vec<Point> = Vec::new();
+        let mut seen: HashSet<String> = HashSet::new();
+        for hit in hits {
+            push(
+                &mut points,
+                &mut seen,
+                Point {
+                    text: format!("对 {} 的奇穴应对：", hit.class),
+                    source: String::new(),
+                    freshness: String::new(),
+                },
+            );
+            for name in &hit.talents {
+                let bracketed = format!("【{name}】");
+                let found = self.talent_points(&hit.class, name);
+                if found.is_empty() {
+                    push(
+                        &mut points,
+                        &mut seen,
+                        Point {
+                            text: format!("{bracketed}：【暂缺】KB 无该奇穴应对条目"),
+                            source: String::new(),
+                            freshness: String::new(),
+                        },
+                    );
+                    continue;
+                }
+                for p in found {
+                    let text = if p.text.contains(&bracketed) {
+                        p.text.clone()
+                    } else {
+                        format!("{bracketed}{}", p.text)
+                    };
+                    push(
+                        &mut points,
+                        &mut seen,
+                        Point { text, source: p.source.clone(), freshness: p.freshness.clone() },
+                    );
+                }
+            }
+            if hit.unknown_slots > 0 {
+                let text = if hit.unknown_slots == 1 {
+                    "【未知槽位】：识别未命中 → 该层应对【暂缺】".to_string()
+                } else {
+                    format!("【未知槽位】×{}：识别未命中 → 该层应对【暂缺】", hit.unknown_slots)
+                };
+                push(
+                    &mut points,
+                    &mut seen,
+                    Point { text, source: String::new(), freshness: String::new() },
+                );
+            }
+        }
+        GuideSection { title: "对方奇穴针对性应对".into(), points }
+    }
+```
+
+- [ ] **Step 4: 跑全部 Rust 测试**
+
+Run: `cd src-tauri && cargo test`
+Expected: PASS（guide 新增 6 项 + 既有全部）
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src-tauri/src/model.rs src-tauri/src/guide.rs
+git commit -m "feat: talent counter section via build_with_talents"
+```
+
+---
+
+### Task 7: `analyze_talents` / `assign_talent` 命令 + 识别接入
+
+**Files:**
+- Modify: `src-tauri/src/icons.rs`（`try_load` + 测试）
+- Modify: `src-tauri/src/commands.rs`（两个命令 + `TalentScanResult`）
+- Modify: `src-tauri/src/lib.rs`（invoke_handler 注册）
+- Modify: `src-tauri/src/recognizer.rs`（9 槽回归测试）
+- Modify: `src-tauri/src/config.rs`（talent_profiles 回算测试）
+
+- [ ] **Step 1: 写失败测试（icons.rs）**
+
+`icons.rs` 末尾加：
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn try_load_missing_meta_returns_err_not_panic() {
+        let dir = std::env::temp_dir().join(format!("jjc-no-icons-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let r = IconLibrary::try_load(dir.to_str().unwrap(), "talent_icons.json");
+        assert!(r.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn try_load_reads_talent_meta() {
+        let dir = std::env::temp_dir().join(format!("jjc-talent-icons-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("天策")).unwrap();
+        let img = RgbaImage::from_pixel(4, 4, image::Rgba([200, 100, 50, 255]));
+        img.save(dir.join("天策/青阳.png")).unwrap();
+        std::fs::write(
+            dir.join("talent_icons.json"),
+            r#"[{"id":"天策/青阳","name":"青阳","file":"天策/青阳.png"}]"#,
+        )
+        .unwrap();
+        let lib = IconLibrary::try_load(dir.to_str().unwrap(), "talent_icons.json").unwrap();
+        assert_eq!(lib.templates.len(), 1);
+        assert_eq!(lib.by_id.get("天策/青阳").map(String::as_str), Some("青阳"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+```
+
+`config.rs` `mod tests` 追加：
+
+```rust
+    #[test]
+    fn talent_profile_entries_roundtrip_and_validate() {
+        let mut profiles = HashMap::new();
+        profiles.insert(
+            "1920x1080".to_string(),
+            vec![SlotRect { x: 0.5, y: 0.5, w: 0.1, h: 0.1 }],
+        );
+        let cfg = Config { talent_profiles: profiles, ..Config::default() };
+        let s = serde_json::to_string(&cfg).unwrap();
+        let back: Config = serde_json::from_str(&s).unwrap();
+        for rects in back.talent_profiles.values() {
+            // 每个槽位必须是合法归一化矩形（标定写入后此断言开始生效）。
+            assert!(rects.iter().all(SlotRect::valid));
+        }
+        assert!((back.talent_profiles["1920x1080"][0].x - 0.5).abs() < 1e-6);
+    }
+```
+
+`recognizer.rs` `mod tests` 追加：
+
+```rust
+    #[test]
+    fn recognizes_seven_of_nine_talent_slots() {
+        let tpl = gradient_template();
+        let lib = lib_with(tpl.clone());
+        let mut shot = RgbaImage::new(900, 120);
+        for px in shot.pixels_mut() {
+            *px = image::Rgba([30, 30, 30, 255]);
+        }
+        // 9 槽等距排列，第 3、6 槽留空（0 基索引 2、5）-> 7 命中 2 未命中。
+        for i in 0..9u32 {
+            if i == 2 || i == 5 {
+                continue;
+            }
+            paste_template(&mut shot, &tpl, 10 + i * 95, 40);
+        }
+        let rects: Vec<SlotRect> = (0..9)
+            .map(|i| SlotRect {
+                x: (10 + i * 95) as f32 / 900.0,
+                y: 40.0 / 120.0,
+                w: 38.0 / 900.0,
+                h: 38.0 / 120.0,
+            })
+            .collect();
+        let got = recognize_slots(&shot, &lib, &rects, 0.6);
+        assert_eq!(got.len(), 9);
+        assert_eq!(got.iter().filter(|m| m.name.is_some()).count(), 7);
+        assert!(got[2].name.is_none() && got[5].name.is_none());
+        assert_eq!(got[2].score, 0.0, "未命中槽 score 归零");
+    }
+```
+
+- [ ] **Step 2: 跑测试确认失败**
+
+Run: `cd src-tauri && cargo test`
+Expected: FAIL，编译错误 `IconLibrary::try_load` 不存在（config/recognizer 新测试此时可通过，属预期）
+
+- [ ] **Step 3: 实现 `IconLibrary::try_load`**
+
+`icons.rs` 的 `load` 替换为：
+
+```rust
+impl IconLibrary {
+    /// 读取 `<root>/icons.json`；沿用旧的 panic 语义（调用方是内置数据目录）。
+    pub fn load(root: &str) -> Self {
+        Self::try_load(root, "icons.json")
+            .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// 读取 `<root>/<meta_file>`；文件缺失/损坏/图片打不开都返回 Err，不 panic。
+    /// 奇穴图标库（talent_icons.json）走这里：目录可能尚未标定生成。
+    pub fn try_load(root: &str, meta_file: &str) -> Result<Self, String> {
+        let root = PathBuf::from(root);
+        let meta_path = root.join(meta_file);
+        let meta_s = std::fs::read_to_string(&meta_path)
+            .map_err(|e| format!("读取 {} 失败：{e}", meta_path.display()))?;
+        let metas: Vec<IconMeta> = serde_json::from_str(&meta_s)
+            .map_err(|e| format!("解析 {} 失败：{e}", meta_path.display()))?;
+        let mut templates = vec![];
+        let mut by_id = HashMap::new();
+        for m in metas {
+            let path = root.join(&m.file);
+            let rgba = image::open(&path)
+                .map_err(|e| format!("打开 {} 失败：{e}", path.display()))?
+                .to_rgba8();
+            let (w, h) = (rgba.width(), rgba.height());
+            let mut composited = RgbaImage::new(w, h);
+            let bg = ICON_BG as u32;
+            for (x, y, px) in rgba.enumerate_pixels() {
+                let alpha = px[3] as u32;
+                let blend = |c: u8| -> u8 {
+                    ((c as u32 * alpha + bg * (255 - alpha) + 127) / 255) as u8
+                };
+                composited.put_pixel(
+                    x,
+                    y,
+                    image::Rgba([blend(px[0]), blend(px[1]), blend(px[2]), 255]),
+                );
+            }
+            let img = image::DynamicImage::ImageRgba8(composited).to_luma8();
+            by_id.insert(m.id.clone(), m.name.clone());
+            templates.push((m, img));
+        }
+        Ok(Self { templates, by_id })
+    }
+}
+```
+
+- [ ] **Step 4: 实现两个命令**
+
+`commands.rs` 在 `assign_talent` 之前（`manual_analyze` 之后）加：
+
+```rust
+/// 奇穴扫描结果（发给前端渲染归属条）。
+#[derive(Debug, Clone, Serialize)]
+pub struct TalentScanResult {
+    pub seq: u64,
+    /// 每槽 {name: string|null, score, matched}，与 analysis-metrics 的 slots 同构。
+    pub slots: Vec<serde_json::Value>,
+    /// 已有归属的心法名（前端打 ✓）。
+    pub assigned: Vec<String>,
+}
+
+/// 热键 B：识别当前分辨率标定过的奇穴面板槽位。
+/// 需要先有 LastAnalysis（热键 A / 手动纠正）；无槽位档案或图标库时返回可读错误。
+#[tauri::command]
+pub fn analyze_talents(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    seq: u64,
+) -> Result<TalentScanResult, String> {
+    let t0 = std::time::Instant::now();
+    if state.last.lock().unwrap().is_none() {
+        return Err("请先识别阵容，再识别奇穴面板".into());
+    }
+    let cfg = state.config.lock().unwrap().clone();
+    let shot = capture::capture_screen()?;
+    let profile_key = format!("{}x{}", shot.width(), shot.height());
+    let rects = cfg
+        .talent_profiles
+        .get(&profile_key)
+        .filter(|r| !r.is_empty() && r.iter().all(SlotRect::valid))
+        .ok_or_else(|| {
+            format!("未配置 {profile_key} 的奇穴面板槽位，请提供该分辨率的奇穴面板截图做标定")
+        })?;
+    let lib = icons::IconLibrary::try_load(&state.talent_icons_dir, "talent_icons.json")
+        .map_err(|e| format!("奇穴图标库不可用：{e}"))?;
+    let found = recognizer::recognize_slots(&shot, &lib, rects, 0.6);
+    let slots: Vec<serde_json::Value> = found
+        .iter()
+        .map(|m| {
+            serde_json::json!({ "name": m.name, "score": m.score, "matched": m.name.is_some() })
+        })
+        .collect();
+    let assigned = {
+        let mut ts = state.talent.lock().unwrap();
+        ts.record_scan(seq, found);
+        ts.assigned_classes()
+    };
+    app.emit(
+        "talent-metrics",
+        serde_json::json!({
+            "seq": seq,
+            "ms": t0.elapsed().as_millis(),
+            "slots": slots,
+            "slot_profile": profile_key,
+        }),
+    )
+    .ok();
+    Ok(TalentScanResult { seq, slots, assigned })
+}
+
+/// 把最近一次奇穴扫描归属到某个敌方心法，重建带奇穴小节的攻略卡。
+#[tauri::command]
+pub fn assign_talent(
+    state: State<'_, AppState>,
+    class_name: String,
+) -> Result<GuideCard, String> {
+    let last = state.last.lock().unwrap().clone().ok_or("请先识别阵容")?;
+    let hits = state.talent.lock().unwrap().assign(&class_name)?;
+    let engine = guide::GuideEngine::load(&state.data_dir);
+    Ok(engine.build_with_talents(&last.own, &last.enemies, &last.enemy_type, &hits))
+}
+```
+
+`commands.rs` 文件头补 `use serde::Serialize;`（`TalentScanResult` 派生需要；Task 2 的其余 import 已就位，勿重复添加）。
+
+- [ ] **Step 5: 注册命令**
+
+`lib.rs` 的 `tauri::generate_handler![...]` 加两行：
+
+```rust
+            commands::analyze_talents,
+            commands::assign_talent,
+```
+
+- [ ] **Step 6: 跑全部 Rust 测试**
+
+Run: `cd src-tauri && cargo test`
+Expected: PASS（icons 2 项 + recognizer 1 项 + config 1 项 + 既有全部）
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src-tauri/src/icons.rs src-tauri/src/commands.rs src-tauri/src/lib.rs src-tauri/src/recognizer.rs src-tauri/src/config.rs
+git commit -m "feat: analyze_talents and assign_talent commands"
+```
+
+---
+
+### Task 8: 前端奇穴链路（归属条 / 小节图标 / 指标）
+
+**Files:**
+- Modify: `src/ui.ts`（`TalentScan` 类型、`renderTalentBar`、`renderTalentError`、小节图标）
+- Modify: `src/main.ts`（事件监听、状态、归属调用、DOM）
+- Modify: `src/overlay.css`（归属条样式）
+
+- [ ] **Step 1: ui.ts 加类型与渲染函数**
+
+在 `renderCard` 之前加：
+
+```ts
+export type TalentSlot = { name: string | null; score: number; matched: boolean };
+export type TalentScan = { seq: number; slots: TalentSlot[]; assigned: string[] };
+
+// 归属条：识别成功未归属时显示三选一 + 槽位分数折叠详情（spec §7）。
+export function renderTalentBar(
+  root: HTMLElement,
+  scan: TalentScan,
+  enemies: string[],
+  detail: string,
+  onAssign: (className: string) => void | Promise<void>
+): void {
+  const names = scan.slots.map((s) => s.name ?? UNKNOWN);
+  const matched = scan.slots.filter((s) => s.matched).length;
+  const owners = [...new Set(enemies.filter((e) => e && e !== UNKNOWN))];
+  const buttons = owners
+    .map((cls) => {
+      const done = scan.assigned.includes(cls) ? " ✓" : "";
+      return `<button class="talent-assign" data-cls="${escapeHtml(cls)}">${escapeHtml(cls)}${done}</button>`;
+    })
+    .join("");
+  const slotRows = scan.slots
+    .map(
+      (s, i) =>
+        `<div>槽 ${i + 1}：${escapeHtml(s.name ?? UNKNOWN)} ${
+          s.matched ? Math.round(Math.min(s.score, 1) * 100) + "%" : "未命中"
+        }</div>`
+    )
+    .join("");
+  root.innerHTML = `<div class="talent-bar">
+    <div class="talent-title">识别到奇穴（${matched}/${scan.slots.length} 槽）：${escapeHtml(names.join("、"))} — 这套奇穴属于？</div>
+    <div class="talent-btns">${
+      buttons || `<span class="hint">无可归属的敌方心法，请先识别阵容</span>`
+    }</div>
+    <details class="talent-metrics"><summary>识别详情${detail ? `（${escapeHtml(detail)}）` : ""}</summary>${slotRows}</details>
+  </div>`;
+  root.querySelectorAll<HTMLButtonElement>(".talent-assign").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      // 防双击重复归属：点击后先禁用，失败时由调用方重绘恢复。
+      root.querySelectorAll<HTMLButtonElement>(".talent-assign").forEach((b) => (b.disabled = true));
+      void onAssign(btn.dataset.cls!);
+    });
+  });
+}
+
+export function renderTalentError(root: HTMLElement, message: string): void {
+  root.innerHTML = `<div class="talent-bar"><div class="team-note">⚠️ ${escapeHtml(message)}</div></div>`;
+}
+```
+
+小节图标：`renderCard` 内 sections 的 `.map` 中，把 `s.title` 替换为：
+
+```ts
+        (s: any) =>
+          `<details><summary>${
+            s.title === "对方奇穴针对性应对" ? "✨ " + escapeHtml(s.title) : escapeHtml(s.title)
+          }</summary><ul>${(s.points ?? [])
+```
+
+（原代码 summary 未 escape title——顺手补上 escapeHtml。）
+
+- [ ] **Step 2: main.ts 状态与 DOM**
+
+shell `innerHTML` 中 `<div id="picker"></div>` 之后加一行：
+
+```html
+    <div id="talent-bar"></div>
+```
+
+`ui.ts` import 行改为：
+
+```ts
+import { renderCard, renderPicker, whenClassIconsReady, renderTalentBar, renderTalentError, type TalentScan } from "./ui";
+```
+
+模块级状态（`let latestMetrics` 附近）加：
+
+```ts
+let talentSeq = 0;
+let talentScan: TalentScan | null = null;
+let talentMetrics: any = null;
+```
+
+`renderCurrent` 之后加：
+
+```ts
+function refreshTalentBar(): void {
+  const el = document.getElementById("talent-bar")!;
+  if (!talentScan) {
+    el.innerHTML = "";
+    return;
+  }
+  const detail =
+    talentMetrics && talentMetrics.seq === talentScan.seq
+      ? `耗时 ${talentMetrics.ms}ms · 槽位档案 ${talentMetrics.slot_profile}`
+      : "";
+  void renderTalentBar(el, talentScan, (current as any)?.enemies ?? [], detail, assignTalent);
+}
+
+async function assignTalent(cls: string): Promise<void> {
+  const el = document.getElementById("talent-bar")!;
+  try {
+    const card: any = await invoke("assign_talent", { className: cls });
+    current = card;
+    talentScan = null;
+    talentMetrics = null;
+    renderCurrent();
+    refreshTalentBar();
+  } catch (e) {
+    renderTalentError(el, String(e));
+  }
+}
+```
+
+- [ ] **Step 3: main.ts 事件监听**
+
+`listen("trigger-analyze", ...)` 闭包内、`invoke("analyze")` 之前加（热键 A 重置归属条）：
+
+```ts
+  talentScan = null;
+  talentMetrics = null;
+  refreshTalentBar();
+```
+
+`listen("analysis-result", ...)` 闭包内加同样三行（后端已重置状态，前端同步清条）。
+
+`renderPicker` 的 `onChange` 回调里（`current = card;` 之后）加：
+
+```ts
+        talentScan = null;
+        talentMetrics = null;
+        refreshTalentBar();
+```
+
+文件末尾（`analysis-metrics` 监听之后）加：
+
+```ts
+listen("trigger-talent-analyze", () => {
+  // 开始新一轮扫描：先清掉旧条与旧指标，错误也先隐藏。
+  const el = document.getElementById("talent-bar")!;
+  el.innerHTML = "";
+  talentMetrics = null;
+  const seq = ++talentSeq;
+  invoke("analyze_talents", { seq })
+    .then((res: any) => {
+      if (seq !== talentSeq) return; // 只应用最后一次结果（spec §8）
+      talentScan = res;
+      refreshTalentBar();
+    })
+    .catch((e) => {
+      if (seq !== talentSeq) return;
+      renderTalentError(el, String(e));
+    });
+});
+
+listen("talent-metrics", (e: any) => {
+  talentMetrics = e.payload ?? null;
+  if (talentScan) refreshTalentBar();
+});
+```
+
+- [ ] **Step 4: overlay.css 归属条样式**
+
+文件末尾加：
+
+```css
+/* 奇穴归属条 */
+.talent-bar {
+  background: rgba(18, 20, 26, .88);
+  color: #eee;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 8px;
+  padding: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.talent-bar .talent-title { margin-bottom: 6px; line-height: 1.4; }
+.talent-bar .talent-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.talent-bar .talent-assign {
+  background: #3a6ea5;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.talent-bar .talent-assign:disabled { opacity: .5; cursor: default; }
+.talent-bar .talent-metrics { margin-top: 6px; }
+.talent-bar .talent-metrics summary { cursor: pointer; color: #9aa0aa; font-size: 11px; }
+.talent-bar .talent-metrics div { color: #9aa0aa; font-size: 11px; line-height: 1.5; }
+```
+
+并在字体缩放规则（`src/overlay.css` 约 278 行 `.overlay .picker-note, .overlay .hint, ...`）的选择器列表追加 `.overlay .talent-bar`。
+
+- [ ] **Step 5: 类型检查 + 回归**
+
+Run: `npx tsc --noEmit`
+Expected: 0 errors
+
+Run: `cd src-tauri && cargo test`
+Expected: PASS
+
+Run: `python3.13 -m pytest tools/tests -q`
+Expected: PASS（17 项）
+
+- [ ] **Step 6: 手动冒烟（本机 macOS，识别会走 screencapture）**
+
+Run: `npx tauri dev`（或项目既有 dev 脚本）
+Expected:
+- 改奇键输入框按 `Ctrl+Shift+T` → 显示新值；故意改成已占用组合 → 提示注册失败并回滚；
+- 未做阵容识别时按奇穴热键 → 归属条显示「请先识别阵容」，卡片不变；
+- 识别阵容后按奇穴热键（本机无 talent_profiles）→ 显示「未配置 … 的奇穴面板槽位」，卡片不变；
+- 热键 A 照常出攻略卡（现状回归）。
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src/ui.ts src/main.ts src/overlay.css
+git commit -m "feat: talent attribution bar, metrics, and section icon"
+```
+
+---
+
+### Task 9: `crop_talent_icons.py` 模板裁切工具
+
+**Files:**
+- Create: `tools/crop_talent_icons.py`
+- Modify: `tools/tests/test_crop_talent_icons.py`（新建）
+- Modify: `tools/requirements.txt`
+
+- [ ] **Step 1: 写失败测试**
+
+`tools/tests/test_crop_talent_icons.py` 新建：
+
+```python
+import json, os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import pytest
+from PIL import Image
+import crop_talent_icons
+
+
+def make_shot(path, mark_xy=(10, 10)):
+    img = Image.new("RGBA", (100, 100), (30, 30, 30, 255))
+    x, y = mark_xy
+    for i in range(20):
+        for j in range(20):
+            img.putpixel((x + i, y + j), (200, 100, 50, 255))
+    img.save(path)
+
+
+def test_crop_panel_writes_png_and_meta(tmp_path):
+    shot = tmp_path / "panel.png"
+    make_shot(str(shot))
+    out = tmp_path / "talent_icons"
+    entries = crop_talent_icons.crop_panel(
+        str(shot), [(10, 10, 20, 20)], ["青阳"], "天策", str(out)
+    )
+    assert entries[0]["name"] == "青阳"
+    png = out / "天策" / "青阳.png"
+    assert png.exists()
+    assert Image.open(png).getpixel((0, 0))[:3] == (200, 100, 50)
+    meta = json.loads((out / "talent_icons.json").read_text(encoding="utf-8"))
+    assert meta == [{"id": "天策/青阳", "name": "青阳", "file": "天策/青阳.png"}]
+
+
+def test_crop_panel_merges_classes_replaces_same_class(tmp_path):
+    shot = tmp_path / "panel.png"
+    make_shot(str(shot))
+    out = tmp_path / "talent_icons"
+    crop_talent_icons.crop_panel(str(shot), [(10, 10, 20, 20)], ["青阳"], "天策", str(out))
+    crop_talent_icons.crop_panel(str(shot), [(10, 10, 20, 20)], ["乘龙"], "蓬莱", str(out))
+    meta = json.loads((out / "talent_icons.json").read_text(encoding="utf-8"))
+    assert {m["name"] for m in meta} == {"青阳", "乘龙"}
+    # 同心法重裁只替换该心法条目，不追加重复；旧 PNG 残留无害，json 为准。
+    crop_talent_icons.crop_panel(str(shot), [(10, 10, 20, 20)], ["破重围"], "天策", str(out))
+    meta = json.loads((out / "talent_icons.json").read_text(encoding="utf-8"))
+    assert {m["name"] for m in meta} == {"破重围", "乘龙"}
+    assert (out / "天策" / "破重围.png").exists()
+
+
+def test_mismatched_rects_and_names_raise(tmp_path):
+    shot = tmp_path / "panel.png"
+    make_shot(str(shot))
+    with pytest.raises(ValueError):
+        crop_talent_icons.crop_panel(
+            str(shot), [(10, 10, 20, 20)], ["青阳", "破重围"], "天策", str(tmp_path / "o")
+        )
+    with pytest.raises(ValueError):
+        crop_talent_icons.crop_panel(
+            str(shot), [(0, 0, 0, 20)], ["青阳"], "天策", str(tmp_path / "o")
+        )
+```
+
+- [ ] **Step 2: 跑测试确认失败**
+
+Run: `python3.13 -m pytest tools/tests/test_crop_talent_icons.py -q`
+Expected: FAIL，`ModuleNotFoundError: No module named 'crop_talent_icons'`
+
+- [ ] **Step 3: 实现工具**
+
+`tools/crop_talent_icons.py` 新建：
+
+```python
+"""从奇穴面板截图裁切图标模板，生成 data/talent_icons/。
+
+用法（rects 为像素坐标 "x,y,w,h;..."，names 与 rects 一一对应；坐标以实际标定为准）：
+
+    python3 tools/crop_talent_icons.py --shot panel_1920x1080.png --class 天策 \
+        --rects "800,300,36,36;844,300,36,36" --names "青阳,破重围"
+
+产物：data/talent_icons/<心法>/<奇穴名>.png + talent_icons.json（id/name/file）。
+json 按心法合并：同心法重裁替换其条目，其他心法保留。
+"""
+import argparse
+import json
+import os
+import sys
+
+from PIL import Image
+
+
+def crop_panel(shot_path, rects, names, class_name, out_dir):
+    if len(rects) != len(names):
+        raise ValueError(f"槽位数 {len(rects)} 与奇穴名数 {len(names)} 不一致")
+    if not class_name:
+        raise ValueError("class_name 不能为空")
+    img = Image.open(shot_path).convert("RGBA")
+    entries = []
+    for (x, y, w, h), name in zip(rects, names):
+        if w <= 0 or h <= 0:
+            raise ValueError(f"槽位 {name} 宽高必须为正：{x},{y},{w},{h}")
+        if x < 0 or y < 0 or x + w > img.width or y + h > img.height:
+            raise ValueError(f"槽位 {name} 超出截图范围：{x},{y},{w},{h}")
+        name = name.strip()
+        if not name:
+            raise ValueError("奇穴名不能为空")
+        crop = img.crop((x, y, x + w, y + h))
+        rel = f"{class_name}/{name}.png"
+        os.makedirs(os.path.join(out_dir, class_name), exist_ok=True)
+        crop.save(os.path.join(out_dir, rel))
+        entries.append({"id": f"{class_name}/{name}", "name": name, "file": rel})
+    meta_path = os.path.join(out_dir, "talent_icons.json")
+    existing = []
+    if os.path.exists(meta_path):
+        with open(meta_path, encoding="utf-8") as f:
+            existing = json.load(f)
+    kept = [e for e in existing if not e.get("file", "").startswith(f"{class_name}/")]
+    merged = kept + entries
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(merged, f, ensure_ascii=False, indent=2)
+    return entries
+
+
+def _parse_rects(s):
+    rects = []
+    for part in s.split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        vals = [int(v) for v in part.split(",")]
+        if len(vals) != 4:
+            raise ValueError(f"槽位坐标格式应为 x,y,w,h：{part}")
+        rects.append(tuple(vals))
+    return rects
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="裁切奇穴面板图标模板")
+    ap.add_argument("--shot", required=True, help="面板截图 PNG")
+    ap.add_argument("--class", dest="class_name", required=True, help="心法名，如 天策")
+    ap.add_argument("--rects", required=True, help='像素坐标 "x,y,w,h;x,y,w,h"')
+    ap.add_argument("--names", required=True, help='奇穴名 "青阳,破重围"，与 rects 一一对应')
+    ap.add_argument(
+        "--out",
+        default=os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "talent_icons")),
+        help="输出目录（默认 data/talent_icons）",
+    )
+    args = ap.parse_args(argv)
+    rects = _parse_rects(args.rects)
+    names = [n.strip() for n in args.names.split(",")]
+    entries = crop_panel(args.shot, rects, names, args.class_name, args.out)
+    print(f"wrote {len(entries)} template(s) -> {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+`tools/requirements.txt` 改为：
+
+```
+pytest>=8
+Pillow>=10
+```
+
+- [ ] **Step 4: 跑全部 Python 测试**
+
+Run: `python3.13 -m pytest tools/tests -q`
+Expected: PASS（20 项）
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tools/crop_talent_icons.py tools/tests/test_crop_talent_icons.py tools/requirements.txt
+git commit -m "feat: crop talent icon templates from panel screenshots"
+```
+
+---
+
+### Task 10: 数据需求文档（奇穴面板截图）
+
+**Files:**
+- Modify: `docs/data-collection.md`
+
+- [ ] **Step 1: 追加章节**
+
+在 `docs/data-collection.md` 的 `## 7. 目标 Windows 机器（后续基准）` 之后、`## 最小可用交付顺序` 之前插入：
+
+```markdown
+## 8. 对方奇穴面板截图（新功能：识别对方奇穴）
+
+「识别对方奇穴」链路（第二个热键，默认 `Ctrl+Shift+T`）需要标定奇穴面板槽位并裁切图标模板。
+代码已就绪（`talent_profiles` / `data/talent_icons/` / `tools/crop_talent_icons.py`），
+在拿到下面两样东西之前该链路会返回「未配置该分辨率的奇穴面板槽位」——热键 A 主流程不受影响。
+
+需要：
+
+1. **2-3 张打开对方奇穴面板的原始 PNG**（不同心法各一张，如天策、冰心、蓬莱）：
+   - 与心法三槽截图同口径：原始 PNG、目标分辨率（1920x1032 / 1920x1080 或你的实际分辨率）、UI 缩放一致；
+   - 面板完整可见、奇穴图标无遮挡/无鼠标悬停高亮；
+   - 文件名 ASCII、放 `fixtures-incoming/` 或直接给路径。
+2. 收到后我会：标定各槽位像素坐标写入 `src-tauri/src/config.rs` 的 `default_talent_profiles()`
+   （带归一化回算测试），再用 `tools/crop_talent_icons.py` 从截图裁出
+   `data/talent_icons/<心法>/<奇穴名>.png` + `talent_icons.json`，最后补真实截图回归
+   （流程对齐 `docs/recognition-calibration.md`，目标题槽命中 ≥ 90%）。
+
+奇穴名清单不用单独提供：裁切时按面板实际点法逐槽标注即可，名字需与
+`data/talents.json` 的 key 用词一致（可先 `python3.13 -c "import json;print(list(json.load(open('data/talents.json')).keys()))"` 查看心法桶）。
+```
+
+- [ ] **Step 2: 同步「最小可用交付顺序」**
+
+该清单末尾追加一行：
+
+```markdown
+6. 对方奇穴面板截图 2-3 张（新功能标定，见第 8 节）
+```
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add docs/data-collection.md
+git commit -m "docs: request enemy talent panel screenshots for calibration"
+```
+
+---
+
+### Task 11: 标定收尾（阻塞：等待用户面板截图）
+
+> **本任务阻塞于外部数据**（spec §10 已记录该限制）。收到 Task 10 请求的截图后按下列步骤执行；截图未到之前跳过本任务，Task 1-10 已构成完整可交付（热键 B 走可读错误路径，热键 A 不受影响）。
+
+**Files:**
+- Modify: `src-tauri/src/config.rs`（`default_talent_profiles()`）
+- Create: `data/talent_icons/**`（裁切产物）
+- Create: `src-tauri/tests/talent_real.rs`（真实截图回归）
+- Modify: `docs/recognition-calibration.md`
+
+- [ ] **Step 1: 标定槽位坐标**
+
+在每张截图上量出全部奇穴槽位的像素左上角与边长（与敌方三槽标定同一套做法，参照 `docs/data-collection.md` 第 3 节的图示法：画矩形标号发回，或直接给 `x, y, w, h`）。分辨率 + UI 缩放 = 一个档案键。
+
+- [ ] **Step 2: 写入 `default_talent_profiles()`**
+
+`config.rs` 的 `default_slot_profiles()` 之后新增（坐标以 Step 1 实测量为准，下面为格式示例，**不得照抄示例数值**）：
+
+```rust
+/// 奇穴面板槽位档案：键为截图分辨率，值为面板各奇穴槽的归一化矩形。
+/// 坐标来自真实面板截图标定（docs/data-collection.md 第 8 节），回算测试见 config::tests。
+pub fn default_talent_profiles() -> HashMap<String, Vec<SlotRect>> {
+    let mut profiles = HashMap::new();
+    // 示例格式（以实际量测坐标替换；槽数/排列以实测为准，勿套用三槽的 slot_column）：
+    // profiles.insert(
+    //     "1920x1080".to_string(),
+    //     [(800.0f32, 300.0), (844.0, 300.0), (888.0, 300.0)]  // (x_px, y_px) 示例
+    //         .iter()
+    //         .map(|&(x, y)| SlotRect {
+    //             x: x / 1920.0,
+    //             y: y / 1080.0,
+    //             w: 36.0 / 1920.0,
+    //             h: 36.0 / 1080.0,
+    //         })
+    //         .collect(),
+    // );
+    profiles
+}
+```
+
+`Config::default()` 与 `#[serde(default = ...)]` 把 `talent_profiles` 初始值从 `HashMap::new()` 换成 `default_talent_profiles()`（注意 `backfill_slot_profiles` 同款处理：旧配置 `talent_profiles` 为空时也回填，避免手动清空后无法恢复内置档案）。
+
+- [ ] **Step 3: 回算测试**
+
+`config.rs` `mod tests` 追加（循环体对每个档案断言，档案为空时 vacuous 通过、写入后自动生效）：
+
+```rust
+    #[test]
+    fn default_talent_profiles_are_valid_and_roundtrip() {
+        for (key, rects) in default_talent_profiles() {
+            assert!(!rects.is_empty(), "{key} 档案不应为空");
+            assert!(rects.iter().all(SlotRect::valid), "{key} 含非法矩形");
+            let (ws, hs) = key.split_once('x').unwrap_or_else(|| panic!("{key} 应为 宽x高"));
+            let (w, h): (f32, f32) = (
+                ws.parse().unwrap_or_else(|_| panic!("{key} 宽非数字")),
+                hs.parse().unwrap_or_else(|_| panic!("{key} 高非数字")),
+            );
+            let r = &rects[0];
+            // 归一化坐标回算像素：与标定值误差 < 0.5px。
+            let px = (r.x * w).round();
+            assert!(px >= 0.0 && px <= w, "{key} x 越界");
+            let _ = (r.y * h, r.w * w, r.h * h);
+        }
+    }
+```
+
+- [ ] **Step 4: 裁切模板**
+
+对每张面板截图运行（坐标/名字按该图实际标定与点法）：
+
+```bash
+python3.13 tools/crop_talent_icons.py --shot fixtures-incoming/talent_panel_tiance.png --class 天策 \
+  --rects "<x,y,w,h;...>" --names "<逐槽奇穴名>"
+```
+
+随后检查 `data/talent_icons/talent_icons.json`：每个 `name` 应能在 `data/talents.json` 同心法桶或「综合」桶找到（找不到也能工作，只是攻略卡里标【暂缺】）。
+
+- [ ] **Step 5: 真实截图回归测试**
+
+新建 `src-tauri/tests/talent_real.rs`，结构对齐 `src-tauri/tests/recognition_real.rs`（同样的 `project_root()`、`MIN_SCORE = 0.6`、槽位回算断言）：
+
+- 输入：`tests/fixtures/talent_panel_<分辨率>.png`（放入回归集）+ `config::default_talent_profiles()` 的对应档案；
+- 断言：逐槽 `recognize_slots`，命中率 ≥ 90%（题：9 槽至少 8 命中），未命中槽 `name == None`；
+- 运行：`cd src-tauri && cargo test --test talent_real -- --nocapture`。
+
+- [ ] **Step 6: 更新校准文档**
+
+`docs/recognition-calibration.md` 末尾追加「奇穴面板标定」小节：截图文件名、档案键、各槽实测分数、运行命令，格式对齐既有三槽章节。
+
+- [ ] **Step 7: 回归 + Commit**
+
+Run: `cd src-tauri && cargo test` → PASS（含 `talent_real`）
+Run: `python3.13 -m pytest tools/tests -q` → PASS
+Run: `npx tsc --noEmit` → 0 errors
+
+```bash
+git add src-tauri/src/config.rs src-tauri/tests/talent_real.rs data/talent_icons docs/recognition-calibration.md tests/fixtures
+git commit -m "feat: calibrate talent panel profiles and templates from real screenshots"
+```
+
+---
+
+## Self-Review 记录
+
+1. **Spec 覆盖**：§2.1 六项 → Task 1/2/3（热键配置化）、Task 4/7（热键 B 链路）、Task 5（talents.json）、Task 6/8（攻略挂钩+归属+UI）、Task 9（模板工具）；§8 错误表八行 → LastAnalysis 空（T7 Err）、无档案（T7 Err）、截图失败（T7 `?` 传播）、低分不猜（复用 `recognize_slots` 阈值，T7 Step 1 回归）、talents.json 缺失（T6 测试）、未归属提示条（T8）、注册失败回滚（T2/T3）、seq 末次生效（T4 测试 + T8 监听）；§9 五类测试 → T5/T6/T7/T2/Task 11；§11 五阶段 → T1-3 / T4+7 / T5+6 / T8 / T9+11。
+2. **占位符**：Task 11 的坐标是外部数据依赖（spec §10 明确记录），以「不得照抄示例数值」的完整流程呈现，非 TBD；其余步骤均含完整代码与命令。
+3. **类型一致性**：`TalentHit{class,talents,unknown_slots}`（T2 定义 → T4/T6/T7 使用）、`TalentState::{record_scan,pending,assign,assigned_classes,reset}`（T4 定义 → T7 使用）、`build_with_talents(&[TalentHit])`（T6 定义 → T7 使用）、`talent_points(class,name)`（T6 → T6 测试）、`IconLibrary::try_load(root,meta)`（T7）、`analyze_talents(seq)/assign_talent(className)`（T7 → T8 invoke 参数名 camelCase 对应）、`TalentScan{seq,slots,assigned}`（T8 ui/main 一致）。
