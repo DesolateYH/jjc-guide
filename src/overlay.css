@@ -330,6 +330,17 @@ small { color: #9aa0aa; }
 .picker .picker-foot button { margin-top: 0; }
 .hint { color: #ff9e64; font-size: 11px; line-height: 1.3; }
 
+/* NapCat 推送：按钮态与结果行 */
+.push-status {
+  padding: 4px 8px;
+  font-size: calc(10px * var(--font-scale));
+  color: #ff9e64;
+  line-height: 1.4;
+}
+.push-btn[disabled] { opacity: .5; cursor: default; }
+/* .collapse-btn 的 display: inline-flex 会盖掉 [hidden] 的 UA 样式，需显式还原。 */
+.push-btn[hidden] { display: none; }
+
 /* 3v3：三个敌方槽位在同一行内自适应收缩。 */
 .slots { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; }
 .enemy-slot { flex: 1 1 0; min-width: 0; }

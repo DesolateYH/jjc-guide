@@ -11,6 +11,7 @@ root.innerHTML = `<div class="overlay">
   <div class="dragbar" data-tauri-drag-region>
     <span class="dragbar-title" data-tauri-drag-region>JJC 攻略助手</span>
     <div class="dragbar-actions">
+      <button id="push" class="collapse-btn push-btn" type="button" title="发送到 QQ 群" aria-label="发送到 QQ 群" hidden>推</button>
       <button id="fontsize" class="collapse-btn font-btn" type="button" title="字体大小：标准" aria-label="调整字体大小">A</button>
       <button id="collapse" class="collapse-btn" type="button" title="折叠" aria-label="折叠面板" aria-expanded="true">−</button>
       <button id="close" class="collapse-btn close-btn" type="button" title="关闭" aria-label="关闭攻略助手">×</button>
@@ -33,13 +34,40 @@ const ALL = [
 
 let current: any = null;
 let latestMetrics: unknown = null;
+// 推送配置快照（启动时读取）与最近一次推送结果行；cfg 为模块级，
+// 任何 set_config 前都基于同一份快照合并，避免写回旧值。
+let cfg: any = null;
+let pushStatus: string | null = null;
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
 
 function cardRoot(): HTMLElement {
   return document.getElementById("card")!;
 }
 
+// 展示一行推送状态（成功自动清除，失败保留到下次成功）。
+function showPushStatus(text: string, autoClearMs?: number): void {
+  pushStatus = text;
+  if (pushTimer) clearTimeout(pushTimer);
+  if (autoClearMs) {
+    pushTimer = setTimeout(() => {
+      pushStatus = null;
+      renderCurrent();
+    }, autoClearMs);
+  }
+  renderCurrent();
+}
+
 function renderCurrent(): void {
   if (current) renderCard(cardRoot(), current, latestMetrics);
+  // 无卡片时 renderCard 不会重建 DOM，先清掉旧状态行避免重复叠加。
+  cardRoot().querySelectorAll(".push-status").forEach((n) => n.remove());
+  if (pushStatus) {
+    const line = document.createElement("div");
+    line.className = "push-status";
+    line.textContent = pushStatus;
+    const panel = cardRoot().querySelector(".panel");
+    (panel ?? cardRoot()).appendChild(line);
+  }
 }
 
 // 在对应热键输入框下方维护一行 picker-note 状态提示；text 为空则隐藏
@@ -120,8 +148,12 @@ void whenClassIconsReady().then(renderCurrent);
   }
 })();
 
+// 「推」按钮：先声明供下方启动 IIFE 按配置控显隐，事件绑定在文件尾部。
+const pushBtn = root.querySelector<HTMLButtonElement>("#push")!;
+
 (async () => {
-  const cfg: any = await invoke("get_config");
+  cfg = await invoke("get_config");
+  pushBtn.hidden = !cfg?.napcat?.enabled;
   let manualSeq = 0;
 
   // 热键注册状态：setup 期注册失败对用户可见的唯一途径。
@@ -164,7 +196,9 @@ void whenClassIconsReady().then(renderCurrent);
       latestMetrics = null;
       renderCurrent();
       try {
-        await invoke("set_config", { cfg: { ...cfg, own_combo: own } });
+        // 先回写本地快照再保存，否则后续任何 set_config 都会写回旧 own_combo。
+        cfg = { ...cfg, own_combo: own };
+        await invoke("set_config", { cfg });
         const card = await invoke("manual_analyze", { enemies });
         if (seq !== manualSeq) return;
         current = card;
@@ -201,4 +235,28 @@ listen("analysis-result", (e: any) => {
 listen("analysis-metrics", (e: any) => {
   latestMetrics = e.payload ?? null;
   renderCurrent();
+});
+
+pushBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+pushBtn.addEventListener("click", async () => {
+  if (pushBtn.disabled) return;
+  pushBtn.disabled = true;
+  const old = pushBtn.textContent;
+  pushBtn.textContent = "…";
+  try {
+    await invoke("push_message");
+    showPushStatus("✓ 已发送到群", 2000);
+  } catch (e) {
+    showPushStatus("发送失败：" + String(e));
+  } finally {
+    pushBtn.disabled = false;
+    pushBtn.textContent = old;
+  }
+});
+
+// 全局热键推送的结果由后端 push-result 事件回传。
+listen("push-result", (e: any) => {
+  const p = e?.payload;
+  if (p?.ok) showPushStatus("✓ 已发送到群", 2000);
+  else showPushStatus("发送失败：" + String(p?.error ?? "未知错误"));
 });
