@@ -885,49 +885,81 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 `lib.rs` setup 中，并行任务的奇穴热键注册块**之后**追加：
 
 ```rust
-            // 推送热键：启用且不与阵容/奇穴热键冲突时注册；失败只打日志。
+            // 推送热键：启用且不与阵容/奇穴热键冲突时注册；失败/冲突只打日志。
+            // 冲突判断用解析后比对（same_hotkey），大小写变体不绕过。
             if cfg.napcat.enabled
-                && cfg.napcat.push_hotkey != cfg.hotkey
-                && cfg.napcat.push_hotkey != cfg.talent_hotkey
+                && !config::same_hotkey(&cfg.napcat.push_hotkey, &cfg.hotkey)
+                && !config::same_hotkey(&cfg.napcat.push_hotkey, &cfg.talent_hotkey)
             {
                 if let Err(e) = gs.register(cfg.napcat.push_hotkey.as_str()) {
                     eprintln!("[jjc-guide] 推送热键 {} 注册失败：{e}", cfg.napcat.push_hotkey);
                 }
+            } else if cfg.napcat.enabled {
+                eprintln!(
+                    "[jjc-guide] 推送热键 {} 与阵容/奇穴热键冲突，未注册",
+                    cfg.napcat.push_hotkey
+                );
             }
 ```
 
 （`gs` 为并行任务已有的 `app.global_shortcut()` 绑定。）
 
-- [ ] **Step 4: set_config 插入推送热键换绑块**
+- [ ] **Step 4: set_config 插入推送热键校验与换绑**
 
-`commands.rs` 的 `set_config`：在并行任务的阵容/奇穴热键 `if` 块**结束之后、`cfg.save();` 之前**插入：
+`commands.rs` 的 `set_config`：
+
+**4a. 校验前置**（质量评审 Critical：必须放在 `plan_hotkey_update` 执行**之前**、且**不设「是否变化」前提**——否则"主热键改成推送热键"会绕过冲突检查造成一键双触发，且失败时产生注册分歧）：
 
 ```rust
-    // 推送热键：启用且有变化时换绑（冲突/非法直接报错，与上方换绑风格一致）；
-    // 禁用时注销旧的。
-    if cfg.napcat.enabled != old.napcat.enabled
+    // 推送热键合法性/冲突校验前置：任何保存只要启用推送就检查（不设「是否变化」前提），
+    // 避免「主热键改成推送热键」绕过校验造成一键双触发；纯校验无副作用，失败不产生注册分歧。
+    if cfg.napcat.enabled {
+        crate::config::validate_hotkey(&cfg.napcat.push_hotkey)?;
+        if crate::config::same_hotkey(&cfg.napcat.push_hotkey, &cfg.hotkey)
+            || crate::config::same_hotkey(&cfg.napcat.push_hotkey, &cfg.talent_hotkey)
+        {
+            return Err("推送热键不能与阵容/奇穴热键相同".into());
+        }
+    }
+```
+
+**4b. 换绑块**（在 `plan_hotkey_update` 块之后、`cfg.save()` 之前；触发条件含「启用但未注册」的同值重试）：
+
+```rust
+    let push_needs_rebind = cfg.napcat.enabled != old.napcat.enabled
         || cfg.napcat.push_hotkey != old.napcat.push_hotkey
-    {
+        || (cfg.napcat.enabled
+            && !gs.is_registered(cfg.napcat.push_hotkey.as_str()));
+    if push_needs_rebind {
         if cfg.napcat.enabled {
-            if cfg.napcat.push_hotkey == cfg.hotkey
-                || cfg.napcat.push_hotkey == cfg.talent_hotkey
-            {
-                return Err("推送热键不能与阵容/奇穴热键相同".into());
-            }
-            crate::config::validate_hotkey(&cfg.napcat.push_hotkey)?;
-            let _ = app.global_shortcut().unregister(old.napcat.push_hotkey.as_str());
-            if let Err(e) = app.global_shortcut().register(cfg.napcat.push_hotkey.as_str()) {
+            let _ = gs.unregister(old.napcat.push_hotkey.as_str());
+            if let Err(e) = gs.register(cfg.napcat.push_hotkey.as_str()) {
                 // 回滚：恢复旧推送热键，保证失败后原有热键仍可用。
-                let _ = app.global_shortcut().register(old.napcat.push_hotkey.as_str());
+                let _ = gs.register(old.napcat.push_hotkey.as_str());
                 return Err(format!("推送热键注册失败：{e}；已保留旧热键"));
             }
         } else {
-            let _ = app.global_shortcut().unregister(old.napcat.push_hotkey.as_str());
+            let _ = gs.unregister(old.napcat.push_hotkey.as_str());
         }
     }
 ```
 
 注意：若 `old.napcat.push_hotkey` 本来就注册失败过（启动期日志），注销失败忽略即可（`let _ =`）。
+
+**4c. `config.rs` 加解析后比对纯函数**（质量评审 Critical：字符串比对可被大小写变体绕过；并行任务的 `plan_hotkey_update` 已用解析后比较堵过同类洞）：
+
+```rust
+/// 两个热键字符串是否为同一热键：解析后比较（大小写/写法变体视为相同）；
+/// 任一解析失败时退化为字符串比较，避免非法串被误判为相同。
+pub fn same_hotkey(a: &str, b: &str) -> bool {
+    match (Shortcut::from_str(a), Shortcut::from_str(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+```
+
+配单测 `same_hotkey_parses_before_comparing`（大小写变体相同 / 不同热键不同 / 非法串退化字符串比较）。`set_config` 冲突检查与 setup 守卫都用 `same_hotkey`。
 
 - [ ] **Step 5: 编译 + 全量测试**
 
