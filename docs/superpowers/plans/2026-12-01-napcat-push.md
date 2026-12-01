@@ -309,6 +309,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
             r#"{"策藏":{"key":"策藏","name":"策藏（天策 + 藏剑）","sections":[
   {"title":"一、组合定位与分工","points":[{"text":"定位：天策辅助外功。","source":"","freshness":""}]},
   {"title":"奇穴切换","points":[{"text":"奇穴切换提示（方向）：天策偏破重围（补封轻/补伤害）或流血压制。","source":"https://example.com/b","freshness":"旧赛季需复核"}]}
+]},"冰蓬":{"key":"冰蓬","name":"冰蓬（冰心 + 蓬莱）","sections":[
+  {"title":"定位","points":[{"text":"冰心远程压制。","source":"","freshness":""}]}
 ]}}"#,
         )
         .unwrap();
@@ -386,6 +388,11 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
         let msg = build_message(&card, dir.to_str().unwrap(), "t").unwrap();
         assert!(msg.contains("我方流派：【暂缺】（未预设己方组合）"));
         assert!(msg.contains("【JJC】未预设 vs 天策/藏剑/奶花"));
+        // 组合命中但没有流派/流血要点（真实冰蓬即此形态）
+        let mut card = sample_card();
+        card.own_combo = "冰蓬".into();
+        let msg = build_message(&card, dir.to_str().unwrap(), "t").unwrap();
+        assert!(msg.contains("我方流派：【暂缺】\n"));
         // 组合不在 combos.json
         let mut card = sample_card();
         card.own_combo = "策蓬".into();
@@ -428,7 +435,7 @@ pub struct QuickSkill {
 
 #[derive(Debug, Deserialize)]
 pub struct QuickRef {
-    pub name: String,
+    // 注意：不建 `name` 字段——它不参与输出，必填只会让 KB 少写一个字段就整条解析失败。
     pub role: String,
     #[serde(default)]
     pub catch: String,
@@ -463,12 +470,13 @@ fn wrap_note(note: &str) -> String {
     }
 }
 
-/// 分句里是否含「数字 + s」形式的 CD（如 42s、8s）。
+/// 分句里是否含 CD 时长（如 42s、3秒、5S）。执行期评审修正：真实 KB 大量用「秒」，
+/// 只匹配 ASCII s 会漏掉保命句（「秒」是多字节字符，须按 char 窗口判断）。
 fn has_cd(segment: &str) -> bool {
-    segment
-        .as_bytes()
+    let chars: Vec<char> = segment.chars().collect();
+    chars
         .windows(2)
-        .any(|w| w[0].is_ascii_digit() && w[1] == b's')
+        .any(|w| w[0].is_ascii_digit() && (w[1] == 's' || w[1] == 'S' || w[1] == '秒'))
 }
 
 /// 从 KB 数据推导整条战报文本。数据缺失/损坏返回可读错误；
@@ -584,7 +592,7 @@ pub fn build_message(card: &GuideCard, data_dir: &str, now: &str) -> Result<Stri
 - [ ] **Step 5: 跑测试确认通过**
 
 Run: `cd src-tauri && cargo test --lib push`
-Expected: Task 2 的 3 个 + 本任务 5 个测试全部 `ok`
+Expected: push 模块全部测试 `ok`（Task 2 收尾后 6 个 + 本任务 5 个 = 11 个；全库 47 过 0 失败，以实际计数为准）
 
 若快照失败，逐字符 diff 是哪些行不一致，按实际输出修正测试期望值（fixture 与实现必须自洽；实现逻辑错误则修实现）。
 
