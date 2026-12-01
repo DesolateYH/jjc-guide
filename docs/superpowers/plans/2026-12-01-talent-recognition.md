@@ -535,7 +535,7 @@ pub struct TalentState {
     }
 ```
 
-**8e. 验证 + Commit：** `cd src-tauri && cargo test` → 56 + 6 新增 = 62 项全绿（clippy 无本任务新增警告）；提交信息 `fix: plan-based hotkey rebind with rollback and same-value retry`。
+**8e. 验证 + Commit：** `cd src-tauri && cargo test` → 56 + 5 新增 = 61 项全绿（clippy 无本任务新增警告）；提交信息 `fix: plan-based hotkey rebind with rollback and same-value retry`。
 
 ---
 
