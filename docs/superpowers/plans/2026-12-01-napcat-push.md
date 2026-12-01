@@ -810,6 +810,8 @@ pub async fn push_message(app: AppHandle) -> Result<String, String> {
 }
 ```
 
+> **执行期追加（Task 7 评审）**：`do_push` 需再包一层 in-flight 守卫防双发——`AppState` 加 `pushing: AtomicBool`，入口 `compare_exchange` 抢锁、失败返回 `Err("已有推送进行中，请稍候")`，内部逻辑挪进 `do_push_inner`，返回前 `store(false)` 释放。按钮与热键并发时只放行一个，避免往真实群发两条重复消息。
+
 - [ ] **Step 3: 注册命令**
 
 `src-tauri/src/lib.rs` 的 `generate_handler!` 列表里 `commands::manual_analyze,` 后加：
