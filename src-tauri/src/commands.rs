@@ -16,11 +16,53 @@ pub struct LastAnalysis {
 
 /// 奇穴扫描/归属状态；每次阵容识别时整体重置。
 #[derive(Debug, Clone, Default)]
-#[allow(dead_code)] // TODO(Task 4): 归属逻辑读取这些字段
 pub struct TalentState {
+    /// 已接受的最大客户端 seq；更早的迟到扫描结果被丢弃（spec §8「重复按热键 B」）。
     last_seq: u64,
+    /// 最近一次未归属的扫描结果。
     pending: Option<Vec<SlotMatch>>,
+    /// 已归属结果，按心法替换、按心法累积。
     assigned: Vec<TalentHit>,
+}
+
+impl TalentState {
+    /// 记录一次扫描；返回 false 表示这是过期结果、已被丢弃。
+    pub fn record_scan(&mut self, seq: u64, slots: Vec<SlotMatch>) -> bool {
+        if seq < self.last_seq {
+            return false;
+        }
+        self.last_seq = seq;
+        self.pending = Some(slots);
+        true
+    }
+
+    pub fn pending(&self) -> Option<&Vec<SlotMatch>> {
+        self.pending.as_ref()
+    }
+
+    /// 把最近一次扫描归属到 `class`；同名心法替换，返回最新完整归属列表。
+    pub fn assign(&mut self, class: &str) -> Result<Vec<TalentHit>, String> {
+        let slots = self
+            .pending
+            .take()
+            .ok_or("请先按奇穴识别热键扫描面板")?;
+        let talents: Vec<String> = slots.iter().filter_map(|m| m.name.clone()).collect();
+        if talents.is_empty() {
+            return Err("未识别到任何奇穴槽位，请检查面板截图与槽位配置".into());
+        }
+        let unknown_slots = slots.iter().filter(|m| m.name.is_none()).count();
+        self.assigned.retain(|h| h.class != class);
+        self.assigned.push(TalentHit { class: class.into(), talents, unknown_slots });
+        Ok(self.assigned.clone())
+    }
+
+    pub fn assigned_classes(&self) -> Vec<String> {
+        self.assigned.iter().map(|h| h.class.clone()).collect()
+    }
+
+    pub fn reset(&mut self) {
+        *self = TalentState::default();
+    }
 }
 
 pub struct AppState {
@@ -197,6 +239,14 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
     // 其余情况回退到「未知」，由 build 走通用拼装。
     let enemy_type = classify::classify_enemy_type(&own, &enemies).unwrap_or("未知");
     let card = engine.build(&own, &enemies, enemy_type);
+    // 阵容识别即重置奇穴归属（spec §3 状态设计）。
+    // 注意 classify 返回 &'static str，LastAnalysis.enemy_type 是 String，需 to_string()。
+    *state.last.lock().unwrap() = Some(LastAnalysis {
+        own: own.clone(),
+        enemies: enemies.clone(),
+        enemy_type: enemy_type.to_string(),
+    });
+    *state.talent.lock().unwrap() = TalentState::default();
     // 空识别（含三槽全部未命中）不缓存并清空旧卡：屏显与推送保持一致，
     // 且不把全【暂缺】或上一局的战报发进真实群。
     if enemies.iter().any(|e| e != "未知") {
@@ -240,9 +290,16 @@ pub fn manual_analyze(
         .clone()
         .unwrap_or_default();
     let enemy_type = classify::classify_enemy_type(&own, &enemies).unwrap_or("未知");
+    // 手动纠正也是一次阵容识别：重置奇穴归属，避免旧归属挂到新阵容上。
+    *state.last.lock().unwrap() = Some(LastAnalysis {
+        own: own.clone(),
+        enemies: enemies.clone(),
+        enemy_type: enemy_type.to_string(),
+    });
+    *state.talent.lock().unwrap() = TalentState::default();
     let engine = guide::GuideEngine::load(&state.data_dir);
     let card = engine.build(&own, &enemies, enemy_type);
-    *state.last_card.lock().unwrap() = Some(card.clone());
+    *state.last_card.lock().unwrap() = Some(card.clone());   // 并行会话的缓存逻辑，保留
     Ok(card)
 }
 
@@ -279,4 +336,67 @@ pub fn trigger_push(app: AppHandle) {
 #[tauri::command]
 pub async fn push_message(app: AppHandle) -> Result<String, String> {
     do_push(&app).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slot(name: Option<&str>) -> SlotMatch {
+        SlotMatch { name: name.map(Into::into), id: None, score: 0.9 }
+    }
+
+    #[test]
+    fn stale_scan_is_dropped() {
+        let mut ts = TalentState::default();
+        assert!(ts.record_scan(2, vec![slot(Some("青阳"))]));
+        // 更早的 seq 迟到：不得覆盖更新的扫描结果。
+        assert!(!ts.record_scan(1, vec![slot(Some("破重围"))]));
+        let pending = ts.pending().expect("pending 应保留 seq=2 的结果");
+        assert_eq!(pending[0].name.as_deref(), Some("青阳"));
+    }
+
+    #[test]
+    fn assign_replaces_same_class_and_keeps_others() {
+        let mut ts = TalentState::default();
+        ts.record_scan(1, vec![slot(Some("青阳")), slot(None)]);
+        let hits = ts.assign("天策").unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].talents, vec!["青阳".to_string()]);
+        assert_eq!(hits[0].unknown_slots, 1);
+
+        ts.record_scan(2, vec![slot(Some("探梅"))]);
+        let hits = ts.assign("藏剑").unwrap();
+        assert_eq!(hits.len(), 2, "不同心法的归属应累积");
+
+        ts.record_scan(3, vec![slot(Some("破重围"))]);
+        let hits = ts.assign("天策").unwrap();
+        assert_eq!(hits.len(), 2, "同名心法重归属应替换而不是追加");
+        assert_eq!(
+            hits.iter().find(|h| h.class == "天策").unwrap().talents,
+            vec!["破重围".to_string()]
+        );
+        assert_eq!(ts.assigned_classes(), vec!["藏剑".to_string(), "天策".to_string()]);
+    }
+
+    #[test]
+    fn assign_without_pending_errors() {
+        let mut ts = TalentState::default();
+        assert!(ts.assign("天策").is_err());
+        ts.record_scan(1, vec![slot(None)]);
+        assert!(ts.assign("天策").is_err(), "全部槽位未命中应报错而不是产出空归属");
+    }
+
+    #[test]
+    fn reset_clears_everything() {
+        let mut ts = TalentState::default();
+        ts.record_scan(1, vec![slot(Some("青阳"))]);
+        let _ = ts.assign("天策").unwrap();
+        ts.record_scan(2, vec![slot(Some("探梅"))]);
+        ts.reset();
+        assert!(ts.pending().is_none());
+        assert!(ts.assigned_classes().is_empty());
+        // reset 后旧 seq 不再阻塞新扫描。
+        assert!(ts.record_scan(1, vec![slot(Some("乘龙"))]));
+    }
 }
