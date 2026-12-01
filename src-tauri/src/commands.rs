@@ -151,7 +151,10 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
     // 其余情况回退到「未知」，由 build 走通用拼装。
     let enemy_type = classify::classify_enemy_type(&own, &enemies).unwrap_or("未知");
     let card = engine.build(&own, &enemies, enemy_type);
-    *state.last_card.lock().unwrap() = Some(card.clone());
+    // 未识别到任何敌方心法时不缓存：避免把全【暂缺】的噪音消息发进真实群。
+    if !enemies.is_empty() {
+        *state.last_card.lock().unwrap() = Some(card.clone());
+    }
     app.emit("analysis-result", &card).map_err(|e| e.to_string())?;
     let ms = t0.elapsed().as_millis();
     app.emit(
@@ -198,9 +201,11 @@ pub fn manual_analyze(
 async fn do_push(app: &AppHandle) -> Result<String, String> {
     let state = app.state::<AppState>();
     let cfg = { state.config.lock().unwrap().napcat.clone() };
+    // 未配置/未启用先短路，避免白读数据、白拼消息。
+    push::validate(&cfg)?;
     let card = { state.last_card.lock().unwrap().clone() };
-    let data_dir = state.data_dir.clone();
     let card = card.ok_or_else(|| "尚无识别结果，请先识别".to_string())?;
+    let data_dir = state.data_dir.clone();
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
     let message = push::build_message(&card, &data_dir, &now)?;
     push::send(&cfg, &message).await?;
@@ -214,7 +219,9 @@ pub fn trigger_push(app: AppHandle) {
             Ok(text) => serde_json::json!({ "ok": true, "text": text }),
             Err(error) => serde_json::json!({ "ok": false, "error": error }),
         };
-        let _ = app.emit("push-result", payload);
+        if let Err(e) = app.emit("push-result", payload) {
+            eprintln!("[jjc-guide] push-result emit 失败：{e}");
+        }
     });
 }
 
