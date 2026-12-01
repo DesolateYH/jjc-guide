@@ -78,6 +78,28 @@ pub fn set_config(
             done.push(h.clone());
         }
     }
+    // 推送热键：启用且有变化时换绑（冲突/非法直接报错，与上方换绑风格一致）；
+    // 禁用时注销旧的。旧键本就未注册时注销失败忽略（启动期注册失败只打了日志）。
+    if cfg.napcat.enabled != old.napcat.enabled
+        || cfg.napcat.push_hotkey != old.napcat.push_hotkey
+    {
+        if cfg.napcat.enabled {
+            if cfg.napcat.push_hotkey == cfg.hotkey
+                || cfg.napcat.push_hotkey == cfg.talent_hotkey
+            {
+                return Err("推送热键不能与阵容/奇穴热键相同".into());
+            }
+            crate::config::validate_hotkey(&cfg.napcat.push_hotkey)?;
+            let _ = gs.unregister(old.napcat.push_hotkey.as_str());
+            if let Err(e) = gs.register(cfg.napcat.push_hotkey.as_str()) {
+                // 回滚：恢复旧推送热键，保证失败后原有热键仍可用。
+                let _ = gs.register(old.napcat.push_hotkey.as_str());
+                return Err(format!("推送热键注册失败：{e}；已保留旧热键"));
+            }
+        } else {
+            let _ = gs.unregister(old.napcat.push_hotkey.as_str());
+        }
+    }
     cfg.save();
     *state.config.lock().unwrap() = cfg;
     Ok(())
