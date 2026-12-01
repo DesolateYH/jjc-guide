@@ -628,18 +628,23 @@ reqwest = { version = "0.12", features = ["json"] }
 
     #[test]
     fn validate_rejects_unconfigured() {
-        let mut cfg = NapcatConfig::default();
-        cfg.enabled = false;
-        assert_eq!(validate(&cfg).unwrap_err(), "NapCat 推送未配置");
-        let mut cfg = NapcatConfig::default();
-        cfg.token = "  ".into();
-        assert_eq!(validate(&cfg).unwrap_err(), "NapCat 推送未配置");
-        let mut cfg = NapcatConfig::default();
-        cfg.group_id = 0;
-        assert_eq!(validate(&cfg).unwrap_err(), "NapCat 推送未配置");
-        let mut cfg = NapcatConfig::default();
-        cfg.url = String::new();
-        assert_eq!(validate(&cfg).unwrap_err(), "NapCat 推送未配置");
+        // 执行期评审修订：结构体更新语法，避免 clippy field_reassign_with_default。
+        assert_eq!(
+            validate(&NapcatConfig { enabled: false, ..Default::default() }).unwrap_err(),
+            "NapCat 推送未配置"
+        );
+        assert_eq!(
+            validate(&NapcatConfig { token: "  ".into(), ..Default::default() }).unwrap_err(),
+            "NapCat 推送未配置"
+        );
+        assert_eq!(
+            validate(&NapcatConfig { group_id: 0, ..Default::default() }).unwrap_err(),
+            "NapCat 推送未配置"
+        );
+        assert_eq!(
+            validate(&NapcatConfig { url: String::new(), ..Default::default() }).unwrap_err(),
+            "NapCat 推送未配置"
+        );
         assert!(validate(&NapcatConfig::default()).is_ok());
     }
 ```
@@ -671,7 +676,9 @@ pub fn validate(cfg: &NapcatConfig) -> Result<(), String> {
 /// 经 OneBot 11 HTTP API 发送群消息，5 秒超时。
 pub async fn send(cfg: &NapcatConfig, message: &str) -> Result<(), String> {
     validate(cfg)?;
-    let url = format!("{}/send_group_msg", cfg.url.trim_end_matches('/'));
+    // 执行期评审修订：url 统一 trim 后再拼，避免首尾空格把配置问题伪装成网络错误。
+    let base = cfg.url.trim().trim_end_matches('/');
+    let url = format!("{base}/send_group_msg");
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(5))
         .build()
@@ -682,15 +689,17 @@ pub async fn send(cfg: &NapcatConfig, message: &str) -> Result<(), String> {
         .json(&serde_json::json!({ "group_id": cfg.group_id, "message": message }))
         .send()
         .await
-        .map_err(|e| format!("无法连接 NapCat（{}）：{e}", cfg.url))?;
+        .map_err(|e| format!("无法连接 NapCat（{base}）：{e}"))?;
+    // 执行期评审修订：先判状态再解析 body——非 2xx 且 body 非 JSON（如代理 HTML 502）
+    // 时错误文案必须是 HTTP 状态，而不是「响应解析失败」。
     let status = resp.status();
+    if !status.is_success() {
+        return Err(format!("NapCat 返回错误：HTTP {status}"));
+    }
     let body: serde_json::Value = resp
         .json()
         .await
         .map_err(|e| format!("NapCat 响应解析失败：{e}"))?;
-    if !status.is_success() {
-        return Err(format!("NapCat 返回错误：HTTP {status}"));
-    }
     if body.get("retcode").and_then(|v| v.as_i64()) != Some(0) {
         return Err(format!("NapCat 返回错误：{body}"));
     }
