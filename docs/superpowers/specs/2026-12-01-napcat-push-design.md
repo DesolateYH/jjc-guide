@@ -65,7 +65,7 @@ commands::push_message
 
 ### 技术要点
 
-- `Cargo.toml` 加 `reqwest`（`blocking` + `json` 特性）——仅推送这一处异步调用，用 blocking 避免引入 tokio 运行时管理；在命令线程里跑，不阻塞 UI。
+- `Cargo.toml` 加 `reqwest`（`json` 特性，async API）——推送是唯一网络调用；`push_message` 为 async 命令、热键路径走 `tauri::async_runtime::spawn`，都跑在 Tauri 的 tokio 运行时上，不阻塞 UI 线程。（执行期修订：原方案写的是 blocking + 命令线程，计划阶段改为 async，避免阻塞运行时工作线程。）
 - NapCat 侧已确认：`http://120.48.178.102:3000`，token `P-80YTv4CezBlDwG`，`enableCors=true`，OneBot 11 `array` 格式，机器人 QQ `992246647`（橙橘）。
 - 目标群：`欢乐英语JJC`（`940281944`）。
 
