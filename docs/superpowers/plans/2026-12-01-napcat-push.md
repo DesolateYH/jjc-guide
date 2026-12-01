@@ -745,12 +745,15 @@ pub struct AppState {
 }
 ```
 
-`analyze` 中，在 `app.emit("analysis-result", &card)` 之前加（执行期评审修订：空识别结果不缓存，避免往真实群发全【暂缺】噪音）：
+`analyze` 中，在 `app.emit("analysis-result", &card)` 之前加（执行期评审两轮修订：空识别/全「未知」不缓存**并清空旧卡**，保证屏显与推送一致、不往真实群发噪音或上一局战报）：
 
 ```rust
-    // 未识别到任何敌方心法时不缓存：避免把全【暂缺】的噪音消息发进真实群。
-    if !enemies.is_empty() {
+    // 空识别（含三槽全部未命中）不缓存并清空旧卡：屏显与推送保持一致，
+    // 且不把全【暂缺】或上一局的战报发进真实群。
+    if enemies.iter().any(|e| e != "未知") {
         *state.last_card.lock().unwrap() = Some(card.clone());
+    } else {
+        *state.last_card.lock().unwrap() = None;
     }
 ```
 
@@ -840,115 +843,102 @@ git commit -m "feat: cache last guide card and add push commands"
 
 ---
 
-### Task 6: lib.rs — 热键配置化 + 推送热键分发 + set_config 换绑
+### Task 6: 推送热键注册/路由/换绑（基于并行任务的热键基础设施）
+
+> **执行期改写**：原 Task 6 计划从零做"热键配置化"，但并行 talent 任务已提交 `1707bbd`（`set_config` 阵容/奇穴热键换绑+回滚、`config::validate_hotkey`、`config::hotkey_action` 路由、setup 注册、handler 分发，且带测试）。本任务改为**在其上做增量**：只加 napcat 推送热键的注册、路由、换绑；**不改** `hotkey_action` 签名（有测试锁着）、**不整体替换** `set_config`（在其 `cfg.save()` 之前插入推送热键块）。
 
 **Files:**
-- Modify: `src-tauri/src/lib.rs`
-- Modify: `src-tauri/src/commands.rs`（`set_config` 换绑）
+- Modify: `src-tauri/src/lib.rs`（use、handler 追加推送路由、setup 追加注册）
+- Modify: `src-tauri/src/commands.rs`（`set_config` 插入推送热键换绑块）
 
-- [ ] **Step 1: handler 按热键分发**
+- [ ] **Step 1: lib.rs use 补齐**
 
-`lib.rs` 顶部 use 组加：
+`lib.rs` 顶部：
 
 ```rust
 use std::str::FromStr;
-use tauri_plugin_global_shortcut::Shortcut;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 ```
 
-（`Shortcut` 即插件重导出的 `global_hotkey::hotkey::HotKey`，有 `FromStr` 与 `id()`；两次解析同一字符串得到相同 id。若与现有 `use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};` 合并写法冲突，合并成一条 use 即可。）
+（与现有 import 合并；`Shortcut` 即插件重导出的 `global_hotkey::hotkey::HotKey`，有 `FromStr` 与 `id()`，同一字符串两次解析得到相同 id。）
 
-`with_handler` 闭包整体替换为：
+- [ ] **Step 2: handler 追加推送热键路由**
+
+`with_handler` 闭包内，在并行任务已有的 `match config::hotkey_action(...) { ... }` **之后**（仍在 `if event.state == ShortcutState::Pressed` 块内）追加：
 
 ```rust
-                .with_handler(|app, shortcut, event| {
-                    // 按下与松开都会触发 handler，只在按下时分发，避免重复。
-                    if event.state != ShortcutState::Pressed {
-                        return;
-                    }
-                    let id = shortcut.id();
-                    let matches = |s: &str| Shortcut::from_str(s).map(|k| k.id()).ok() == Some(id);
-                    let state = app.state::<commands::AppState>();
-                    let cfg = state.config.lock().unwrap().clone();
-                    if matches(&cfg.hotkey) {
-                        let _ = app.emit("trigger-analyze", ());
-                    } else if cfg.napcat.enabled && matches(&cfg.napcat.push_hotkey) {
-                        commands::trigger_push(app.clone());
-                    }
-                })
+                        // 推送热键：id 比对，与 hotkey_action 的解析式路由并列。
+                        let push_matches = cfg.napcat.enabled
+                            && Shortcut::from_str(cfg.napcat.push_hotkey.as_str())
+                                .map(|k| k.id())
+                                .ok()
+                                == Some(shortcut.id());
+                        if push_matches {
+                            commands::trigger_push(app.clone());
+                        }
 ```
 
-- [ ] **Step 2: setup 按配置注册两个热键**
+（`cfg` 是并行任务已有的 clone；若其写法不同，以现有变量名为准。）
 
-`lib.rs` 的 `.setup(|app| { ... })` 整体替换为：
+- [ ] **Step 3: setup 追加推送热键注册**
+
+`lib.rs` setup 中，并行任务的奇穴热键注册块**之后**追加：
 
 ```rust
-        .setup(|app| {
-            let data_dir = resolve_data_dir(app.handle());
-            let icons_dir = data_dir.join("icons");
-            let cfg = config::Config::load();
-            let analyze_hotkey = cfg.hotkey.clone();
-            let push_hotkey = cfg.napcat.enabled.then(|| cfg.napcat.push_hotkey.clone());
-            app.manage(commands::AppState {
-                config: Mutex::new(cfg),
-                last_card: Mutex::new(None),
-                icons_dir: icons_dir.to_string_lossy().into_owned(),
-                data_dir: data_dir.to_string_lossy().into_owned(),
-            });
-            if let Err(e) = app.global_shortcut().register(analyze_hotkey.as_str()) {
-                eprintln!("[jjc-guide] 警告：识别热键 {analyze_hotkey} 注册失败：{e}");
-            }
-            if let Some(h) = push_hotkey.filter(|h| *h != analyze_hotkey) {
-                if let Err(e) = app.global_shortcut().register(h.as_str()) {
-                    eprintln!("[jjc-guide] 警告：推送热键 {h} 注册失败：{e}");
+            // 推送热键：启用且不与阵容/奇穴热键冲突时注册；失败只打日志。
+            if cfg.napcat.enabled
+                && cfg.napcat.push_hotkey != cfg.hotkey
+                && cfg.napcat.push_hotkey != cfg.talent_hotkey
+            {
+                if let Err(e) = gs.register(cfg.napcat.push_hotkey.as_str()) {
+                    eprintln!("[jjc-guide] 推送热键 {} 注册失败：{e}", cfg.napcat.push_hotkey);
                 }
             }
-            Ok(())
-        })
 ```
 
-（原实现用 `?` 硬注册 `Ctrl+Shift+G`；改为读配置 + 日志降级，坏配置不再让启动失败。）
+（`gs` 为并行任务已有的 `app.global_shortcut()` 绑定。）
 
-- [ ] **Step 3: set_config 换绑热键**
+- [ ] **Step 4: set_config 插入推送热键换绑块**
 
-`commands.rs` 的 `set_config` 整体替换为：
+`commands.rs` 的 `set_config`：在并行任务的阵容/奇穴热键 `if` 块**结束之后、`cfg.save();` 之前**插入：
 
 ```rust
-#[tauri::command]
-pub fn set_config(state: State<'_, AppState>, app: AppHandle, cfg: Config) -> Result<(), String> {
-    let old = state.config.lock().unwrap().clone();
-    cfg.save();
-    *state.config.lock().unwrap() = cfg.clone();
-    rebind_hotkey(&app, &old.hotkey, &cfg.hotkey)?;
-    if cfg.napcat.enabled {
-        rebind_hotkey(&app, &old.napcat.push_hotkey, &cfg.napcat.push_hotkey)?;
-    } else {
-        let _ = app.global_shortcut().unregister(old.napcat.push_hotkey.as_str());
+    // 推送热键：启用且有变化时换绑（冲突/非法直接报错，与上方换绑风格一致）；
+    // 禁用时注销旧的。
+    if cfg.napcat.enabled != old.napcat.enabled
+        || cfg.napcat.push_hotkey != old.napcat.push_hotkey
+    {
+        if cfg.napcat.enabled {
+            if cfg.napcat.push_hotkey == cfg.hotkey
+                || cfg.napcat.push_hotkey == cfg.talent_hotkey
+            {
+                return Err("推送热键不能与阵容/奇穴热键相同".into());
+            }
+            crate::config::validate_hotkey(&cfg.napcat.push_hotkey)?;
+            let _ = app.global_shortcut().unregister(old.napcat.push_hotkey.as_str());
+            if let Err(e) = app.global_shortcut().register(cfg.napcat.push_hotkey.as_str()) {
+                // 回滚：恢复旧推送热键，保证失败后原有热键仍可用。
+                let _ = app.global_shortcut().register(old.napcat.push_hotkey.as_str());
+                return Err(format!("推送热键注册失败：{e}；已保留旧热键"));
+            }
+        } else {
+            let _ = app.global_shortcut().unregister(old.napcat.push_hotkey.as_str());
+        }
     }
-    Ok(())
-}
-
-/// 换绑一个热键：串相同则不动；否则注销旧的、注册新的，失败返回可读错误。
-fn rebind_hotkey(app: &AppHandle, old: &str, new: &str) -> Result<(), String> {
-    if old == new {
-        return Ok(());
-    }
-    let _ = app.global_shortcut().unregister(old);
-    app.global_shortcut()
-        .register(new)
-        .map_err(|e| format!("热键 {new} 注册失败：{e}"))
-}
 ```
 
-- [ ] **Step 4: 编译 + 全量测试**
+注意：若 `old.napcat.push_hotkey` 本来就注册失败过（启动期日志），注销失败忽略即可（`let _ =`）。
+
+- [ ] **Step 5: 编译 + 全量测试**
 
 Run: `cd src-tauri && cargo check 2>&1 | tail -10 && cargo test --lib 2>&1 | tail -15`
-Expected: 无 error；`test result: ok`（lib 单测全绿）
+Expected: 无 error；lib 单测全绿（并行任务的 hotkey 测试不得破坏）；本任务不引入新 warning（并行任务自身的 TalentState warning 不算）
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add src-tauri/src/lib.rs src-tauri/src/commands.rs
-git commit -m "feat: dispatch push hotkey and rebind hotkeys on config save"
+git commit -m "feat: register, route and rebind napcat push hotkey"
 ```
 
 ---
