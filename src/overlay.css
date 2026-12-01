@@ -305,6 +305,17 @@ small { color: #9aa0aa; }
   padding: 2px 4px;
   max-width: 100%;
 }
+.picker .hotkey-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: #2a2f3a;
+  color: #eee;
+  border: 1px solid #444;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: inherit;
+  cursor: pointer;
+}
 .picker button {
   background: #3a6ea5;
   color: #fff;

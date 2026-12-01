@@ -113,6 +113,7 @@ pub fn run() {
             commands::analyze,
             commands::manual_analyze,
             commands::push_message,
+            commands::hotkey_status,
         ])
         .setup(|app| {
             let data_dir = resolve_data_dir(app.handle());

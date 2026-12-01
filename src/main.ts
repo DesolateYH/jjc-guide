@@ -42,6 +42,26 @@ function renderCurrent(): void {
   if (current) renderCard(cardRoot(), current, latestMetrics);
 }
 
+// 在对应热键输入框下方维护一行 picker-note 风格提示；text 为空则移除。
+function showHotkeyNote(field: "hotkey" | "talent_hotkey", text: string): void {
+  const input = document.querySelector<HTMLInputElement>(
+    `#picker .hotkey-input[data-field="${field}"]`
+  );
+  const row = input?.closest(".row");
+  if (!row) return;
+  const id = `hotkey-note-${field}`;
+  let note = document.getElementById(id);
+  if (!note) {
+    if (!text) return;
+    note = document.createElement("div");
+    note.id = id;
+    note.className = "picker-note";
+    row.insertAdjacentElement("afterend", note);
+  }
+  note.textContent = text;
+  note.hidden = !text;
+}
+
 // 图标清单通常先于识别结果到达；若晚到则补一次渲染，让首张卡片也带上图标。
 void whenClassIconsReady().then(renderCurrent);
 
@@ -102,6 +122,37 @@ void whenClassIconsReady().then(renderCurrent);
 (async () => {
   const cfg: any = await invoke("get_config");
   let manualSeq = 0;
+
+  // 热键注册状态：setup 期注册失败对用户可见的唯一途径。
+  // 返回 [阵容热键, 奇穴热键] 是否真的注册成功。
+  const refreshHotkeyStatus = async (): Promise<void> => {
+    let status: [boolean, boolean];
+    try {
+      status = await invoke<[boolean, boolean]>("hotkey_status");
+    } catch (e) {
+      console.error("hotkey_status failed", e);
+      return;
+    }
+    // 两个热键解析后相等（config.json 被手改）时：奇穴热键实际未生效，
+    // 即使 is_registered 都返回 true 也要单独提示。
+    const norm = (s: unknown): string =>
+      typeof s === "string" ? s.trim().replace(/\s+/g, "").toLowerCase() : "";
+    const duplicated =
+      norm(cfg.hotkey).length > 0 && norm(cfg.hotkey) === norm(cfg.talent_hotkey);
+    showHotkeyNote(
+      "hotkey",
+      status[0] ? "" : `⚠ ${cfg.hotkey} 未生效（可能被其他程序占用），重新按下组合键保存即可重试`
+    );
+    showHotkeyNote(
+      "talent_hotkey",
+      duplicated
+        ? "⚠ 两个热键相同，奇穴热键未生效"
+        : status[1]
+          ? ""
+          : `⚠ ${cfg.talent_hotkey} 未生效（可能被其他程序占用），重新按下组合键保存即可重试`
+    );
+  };
+
   renderPicker(
     document.getElementById("picker")!,
     cfg,
@@ -120,8 +171,16 @@ void whenClassIconsReady().then(renderCurrent);
       } catch (e) {
         cardRoot().textContent = "错误：" + String(e);
       }
+    },
+    async (field: "hotkey" | "talent_hotkey", value: string) => {
+      const next = { ...cfg, [field]: value };
+      await invoke("set_config", { cfg: next }); // 注册失败时 reject，由 ui 回滚
+      Object.assign(cfg, next); // 成功后同步本地快照，避免后续 set_config 写回旧热键
+      await refreshHotkeyStatus(); // 保存后重新查询，刷新未生效提示
     }
   );
+
+  await refreshHotkeyStatus();
 })();
 
 listen("trigger-analyze", () => {

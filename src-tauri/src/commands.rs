@@ -105,6 +105,17 @@ pub fn set_config(
     Ok(())
 }
 
+/// 查询两个热键的真实注册状态（setup 期注册失败对用户可见的唯一途径）。
+#[tauri::command]
+pub fn hotkey_status(state: State<'_, AppState>, app: AppHandle) -> (bool, bool) {
+    let cfg = state.config.lock().unwrap().clone();
+    let gs = app.global_shortcut();
+    (
+        gs.is_registered(cfg.hotkey.as_str()),
+        gs.is_registered(cfg.talent_hotkey.as_str()),
+    )
+}
+
 #[tauri::command]
 pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, String> {
     let t0 = std::time::Instant::now();
