@@ -188,24 +188,31 @@ Expected: 编译失败，`cannot find function extract_fire_targets in this scop
 
 - [ ] **Step 3: 实现**
 
+> 执行期评审修正（commit 见 Task 2 修复轮）：`extract_fire_targets` 改为**函数内自包含剥标签**（M3）、**按分句文本再去重**（I1，同分句只出一条）、关键词表去无效项（M2）、`split` 用字符数组过 clippy（M1）。以下为修正后的最终版。
+
 在 `push.rs` 测试模块之前加：
 
 ```rust
-/// 「集火目标选择」要点的标签前缀（不含冒号，冒号在取正文时剥掉）。
+/// 「集火目标选择」要点的标签前缀（函数内剥除，调用方可传原始要点文本）。
 const FIRE_LABEL: &str = "集火目标选择";
 
 /// 判定一个分句是否在描述集火/压制动作。
-const FIRE_KEYWORDS: [&str; 10] = [
-    "优先", "其次", "先杀", "主要杀", "击杀点", "重点照顾", "压制", "压", "抓", "集火",
+const FIRE_KEYWORDS: [&str; 9] = [
+    "优先", "其次", "先杀", "主要", "击杀点", "重点照顾", "压", "抓", "集火",
 ];
 
 /// 从「集火目标选择」原文中按出现顺序提取本局敌方心法及其所在分句。
 ///
 /// 只保留同时满足「分句含集火动词」「分句含某个敌方心法名」的分句；
-/// 同一心法只取首次出现。`enemies` 中的「未知」不参与匹配。
+/// 同一心法只取首次出现，同一分句只输出第一条（避免一条要点列出重复行）。
+/// `enemies` 中的「未知」不参与匹配。
 pub(crate) fn extract_fire_targets(text: &str, enemies: &[String]) -> Vec<(String, String)> {
+    let text = text
+        .trim_start_matches(FIRE_LABEL)
+        .trim_start_matches('：')
+        .trim();
     let mut out: Vec<(String, String)> = Vec::new();
-    for seg in text.split(|c| matches!(c, '。' | '；' | '！' | '!' | '？' | '?')) {
+    for seg in text.split(['。', '；', '！', '!', '？', '?']) {
         let seg = seg.trim();
         if seg.is_empty() || !FIRE_KEYWORDS.iter().any(|k| seg.contains(k)) {
             continue;
@@ -215,6 +222,9 @@ pub(crate) fn extract_fire_targets(text: &str, enemies: &[String]) -> Vec<(Strin
             if e == "未知" || !seg.contains(e.as_str()) {
                 continue;
             }
+            if out.iter().any(|(_, c)| c == seg) {
+                continue; // 同一分句已输出过
+            }
             if !out.iter().any(|(name, _)| name == e) {
                 out.push((e.clone(), seg.to_string()));
             }
@@ -223,6 +233,8 @@ pub(crate) fn extract_fire_targets(text: &str, enemies: &[String]) -> Vec<(Strin
     out
 }
 ```
+
+> 同轮补了边界测试 `extract_fire_targets_handles_empty_text_and_unknown_only_enemies`（空 text / enemies 全「未知」/ enemies 为空均返回空）。
 
 - [ ] **Step 4: 跑测试确认通过**
 
@@ -322,8 +334,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 【JJC】策藏 vs 天策/藏剑/奶花
 
 一、集火顺序
-1. 优先压对方天策，限制其上马与踩倒节奏〔https://example.com/a ｜ 旧赛季需复核〕
-2. 其次抓对方藏剑真空期（啸日结束后身板脆）〔https://example.com/a ｜ 旧赛季需复核〕
+1. 天策 ｜ 优先压对方天策，限制其上马与踩倒节奏〔https://example.com/a ｜ 旧赛季需复核〕
+2. 藏剑 ｜ 其次抓对方藏剑真空期（啸日结束后身板脆）〔https://example.com/a ｜ 旧赛季需复核〕
 
 二、敌方弱点与关键技能
 ◆ 天策（近战）
@@ -490,14 +502,9 @@ pub fn build_message(card: &GuideCard, data_dir: &str, now: &str) -> Result<Stri
         .collect();
     let mut n = 0usize;
     for p in &fire_points {
-        let text = p
-            .text
-            .trim_start_matches(FIRE_LABEL)
-            .trim_start_matches('：')
-            .trim();
-        for (_, clause) in extract_fire_targets(text, &card.enemies) {
+        for (name, clause) in extract_fire_targets(&p.text, &card.enemies) {
             n += 1;
-            out.push_str(&format!("{n}. {clause}{}\n", wrap_note(&source_note(p))));
+            out.push_str(&format!("{n}. {name} ｜ {clause}{}\n", wrap_note(&source_note(p))));
         }
     }
     if n == 0 {
