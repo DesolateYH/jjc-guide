@@ -9,9 +9,10 @@ pub mod recognizer;
 pub mod push;
 
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 /// 解析运行时 data 目录，避免依赖进程 CWD：
 /// 1. `JJC_DATA_DIR` 环境变量（显式覆盖，便于调试或自定义数据包）；
@@ -93,6 +94,15 @@ pub fn run() {
                             }
                             _ => {}
                         }
+                        // 推送热键：id 比对，与 hotkey_action 的解析式路由并列。
+                        let push_matches = cfg.napcat.enabled
+                            && Shortcut::from_str(cfg.napcat.push_hotkey.as_str())
+                                .map(|k| k.id())
+                                .ok()
+                                == Some(shortcut.id());
+                        if push_matches {
+                            commands::trigger_push(app.clone());
+                        }
                     }
                 })
                 .build(),
@@ -126,6 +136,15 @@ pub fn run() {
             if cfg.talent_hotkey != cfg.hotkey {
                 if let Err(e) = gs.register(cfg.talent_hotkey.as_str()) {
                     eprintln!("[jjc-guide] 奇穴热键 {} 注册失败：{e}", cfg.talent_hotkey);
+                }
+            }
+            // 推送热键：启用且不与阵容/奇穴热键冲突时注册；失败只打日志。
+            if cfg.napcat.enabled
+                && cfg.napcat.push_hotkey != cfg.hotkey
+                && cfg.napcat.push_hotkey != cfg.talent_hotkey
+            {
+                if let Err(e) = gs.register(cfg.napcat.push_hotkey.as_str()) {
+                    eprintln!("[jjc-guide] 推送热键 {} 注册失败：{e}", cfg.napcat.push_hotkey);
                 }
             }
             Ok(())
