@@ -270,11 +270,29 @@ function teamPanel(card: any, metrics: unknown): string {
   return `<div class="team" role="list" aria-label="敌方队伍">${chips}</div>${skipped}`;
 }
 
+// 捕获按键组合为 "Ctrl+Shift+G" 风格；至少需要一个 Ctrl/Alt/Shift 修饰键。
+// 不支持 Meta：Windows 下 Win 组合常被系统占用，且 global-hotkey 别名不确定。
+function comboFromEvent(e: KeyboardEvent): string | null {
+  const parts: string[] = [];
+  if (e.ctrlKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  const key =
+    e.key.length === 1
+      ? e.key.toUpperCase()
+      : /^F\d{1,2}$/.test(e.key)
+        ? e.key
+        : null;
+  if (!key || parts.length === 0) return null;
+  return [...parts, key].join("+");
+}
+
 export function renderPicker(
   root: HTMLElement,
   cfg: any,
   all: string[],
-  onChange: (own: string, enemies: string[]) => void | Promise<void>
+  onChange: (own: string, enemies: string[]) => void | Promise<void>,
+  onHotkey: (field: "hotkey" | "talent_hotkey", value: string) => Promise<void>
 ): void {
   const ownValue: string =
     typeof cfg?.own_combo === "string" && OWN_COMBOS.includes(cfg.own_combo) ? cfg.own_combo : "";
@@ -299,7 +317,9 @@ export function renderPicker(
   bar.className = "picker";
   bar.innerHTML = `<div class="row"><label for="own">己方</label><select id="own">${ownOpts}</select></div>
     <div class="row"><label>敌方心法</label><div class="slots">${slots}</div></div>
-    <div class="picker-note">阵容类型由三个心法自动推断。识别错了只需重选心法，类型会跟着重新计算。</div>
+    <div class="row"><label>阵容热键</label><input class="hotkey-input" data-field="hotkey" readonly value="${escapeHtml(cfg?.hotkey ?? "Ctrl+Shift+G")}" /></div>
+    <div class="row"><label>奇穴热键</label><input class="hotkey-input" data-field="talent_hotkey" readonly value="${escapeHtml(cfg?.talent_hotkey ?? "Ctrl+Shift+T")}" /></div>
+    <div class="picker-note">阵容类型由三个心法自动推断。点击热键框后按下新组合键（至少一个修饰键），注册失败会回滚。</div>
     <div class="picker-foot"><span id="picker-hint" class="hint" role="status" aria-live="polite" hidden></span><span class="auto-apply">选择后自动生效</span></div>`;
   root.appendChild(bar);
 
@@ -338,6 +358,29 @@ export function renderPicker(
   bar.addEventListener("change", () => {
     clearHint();
     applyNow();
+  });
+
+  // 热键捕获：readonly 输入框只收组合键；成功才落显示，失败回滚并提示。
+  bar.querySelectorAll<HTMLInputElement>(".hotkey-input").forEach((input) => {
+    input.addEventListener("keydown", (e) => {
+      e.preventDefault();
+      const combo = comboFromEvent(e);
+      if (!combo) {
+        showHint("请按至少一个修饰键（Ctrl/Alt/Shift）+ 字母或 F 键");
+        return;
+      }
+      if (input.value === combo) return;
+      const prev = input.value;
+      void onHotkey(input.dataset.field as "hotkey" | "talent_hotkey", combo)
+        .then(() => {
+          input.value = combo;
+          clearHint();
+        })
+        .catch((err) => {
+          input.value = prev;
+          showHint("热键保存失败：" + String(err));
+        });
+    });
   });
 }
 
