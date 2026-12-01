@@ -386,6 +386,157 @@ git add src-tauri/src/config.rs src-tauri/src/commands.rs src-tauri/src/lib.rs s
 git commit -m "feat: configurable hotkeys with dynamic registration and routing"
 ```
 
+- [ ] **Step 8: 质量评审后修复（回滚逻辑纯函数化 + 同值重试）**
+
+> 评审发现（Important #1/#2、Minor #4/#5/#6）：「启动注册失败只打日志」与「值未变跳过注册」组合出**同值保存假成功**的死路；回滚序列不可测；`"Ctrl+Shift+G"` 与 `"ctrl+shift+g"` 被字符串 `!=` 判为不同键。以下修复**先于 Task 3 执行**（Task 3 的 UI 依赖这些语义）。
+
+**8a. `config.rs` 新增纯函数（可单测，`set_config` 只执行它产出的计划）：**
+
+```rust
+/// 一次热键更新的执行计划；由 plan_hotkey_update 纯函数产出。
+#[derive(Debug, PartialEq)]
+pub struct HotkeyPlan {
+    pub unregister: Vec<String>,
+    pub register: Vec<String>,
+}
+
+/// 决定热键更新的注销/注册序列。返回 Ok(None) 表示无需动作。
+/// - 触发条件：值有变化，或目标键当前未注册（启动注册失败后的同值重试）
+/// - 校验：两个新键可解析，且**解析后**不相等（大小写差异绕过字符串比较的漏洞在此堵住）
+pub fn plan_hotkey_update(
+    old: &Config,
+    new: &Config,
+    registered: (bool, bool),
+) -> Result<Option<HotkeyPlan>, String> {
+    let changed = old.hotkey != new.hotkey || old.talent_hotkey != new.talent_hotkey;
+    if !changed && registered.0 && registered.1 {
+        return Ok(None);
+    }
+    validate_hotkey(&new.hotkey)?;
+    validate_hotkey(&new.talent_hotkey)?;
+    if let (Ok(a), Ok(b)) = (Shortcut::from_str(&new.hotkey), Shortcut::from_str(&new.talent_hotkey)) {
+        if a == b {
+            return Err("两个热键不能相同".into());
+        }
+    }
+    let mut unregister = Vec::new();
+    for h in [&old.hotkey, &old.talent_hotkey] {
+        if !unregister.iter().any(|x| x == h) {
+            unregister.push((*h).clone());
+        }
+    }
+    let mut register = Vec::new();
+    for h in [&new.hotkey, &new.talent_hotkey] {
+        if !register.iter().any(|x| x == h) {
+            register.push((*h).clone());
+        }
+    }
+    Ok(Some(HotkeyPlan { unregister, register }))
+}
+```
+
+**8b. `commands.rs` 的 `set_config` 热键分支替换为（执行 plan + 失败回滚 + 诚实文案）：**
+
+```rust
+    let old = state.config.lock().unwrap().clone();
+    let gs = app.global_shortcut();
+    let registered = (
+        gs.is_registered(cfg.hotkey.as_str()),
+        gs.is_registered(cfg.talent_hotkey.as_str()),
+    );
+    if let Some(plan) = crate::config::plan_hotkey_update(&old, &cfg, registered)? {
+        for h in &plan.unregister {
+            let _ = gs.unregister(h.as_str());
+        }
+        let mut done: Vec<String> = Vec::new();
+        for h in &plan.register {
+            if let Err(e) = gs.register(h.as_str()) {
+                // 回滚：注销本次已注册的新键，恢复旧键；恢复失败必须如实告知。
+                for x in &done {
+                    let _ = gs.unregister(x.as_str());
+                }
+                let mut restore_ok = true;
+                for h2 in &plan.unregister {
+                    if gs.register(h2.as_str()).is_err() {
+                        restore_ok = false;
+                    }
+                }
+                let hint = if restore_ok {
+                    "已保留旧热键"
+                } else {
+                    "旧热键恢复失败，请手动重新设置"
+                };
+                return Err(format!("热键 {h} 注册失败：{e}；{hint}"));
+            }
+            done.push(h.clone());
+        }
+    }
+    cfg.save();
+    *state.config.lock().unwrap() = cfg;
+    Ok(())
+```
+
+（原 Step 4 的整体替换块作废，以本步为准；`cfg.save()` 与写回状态保持在热键动作之后、锁外。）
+
+**8c. `commands.rs` 的 `TalentState` 结构体加属性**（消除占位期 dead-code 警告，Task 4 移除该行）：
+
+```rust
+#[allow(dead_code)] // TODO(Task 4): 归属逻辑读取这些字段
+pub struct TalentState {
+```
+
+**8d. `config.rs` 测试追加：**
+
+```rust
+    #[test]
+    fn plan_skips_when_unchanged_and_registered() {
+        let cfg = Config::default();
+        assert!(super::plan_hotkey_update(&cfg, &Config::default(), (true, true)).unwrap().is_none());
+    }
+
+    #[test]
+    fn plan_retries_when_target_not_registered() {
+        let cfg = Config::default();
+        let plan = super::plan_hotkey_update(&cfg, &Config::default(), (false, true))
+            .unwrap()
+            .expect("目标键未注册时即使值未变也必须重试");
+        assert_eq!(plan.register, vec!["Ctrl+Shift+G", "Ctrl+Shift+T"]);
+    }
+
+    #[test]
+    fn plan_rejects_same_key_differing_only_by_case() {
+        let mut new = Config::default();
+        new.talent_hotkey = "CTRL+SHIFT+G".into();
+        assert!(super::plan_hotkey_update(&Config::default(), &new, (true, true)).is_err());
+    }
+
+    #[test]
+    fn plan_swap_registers_and_unregisters_both() {
+        let mut old = Config::default();
+        old.talent_hotkey = "Ctrl+Shift+Y".into();
+        let mut new = Config::default();
+        new.hotkey = "Ctrl+Shift+Y".into();
+        new.talent_hotkey = "Ctrl+Shift+G".into();
+        let plan = super::plan_hotkey_update(&old, &new, (true, true)).unwrap().unwrap();
+        assert_eq!(plan.unregister, vec!["Ctrl+Shift+G", "Ctrl+Shift+Y"]);
+        assert_eq!(plan.register, vec!["Ctrl+Shift+Y", "Ctrl+Shift+G"]);
+    }
+
+    #[test]
+    fn hotkey_action_matches_across_case_variants() {
+        // 解析后相同即视为同一键：大小写变体路由到 analyze（先匹配者优先）。
+        use std::str::FromStr;
+        use tauri_plugin_global_shortcut::Shortcut;
+        let fired = Shortcut::from_str("ctrl+shift+g").unwrap();
+        assert_eq!(
+            super::hotkey_action("Ctrl+Shift+G", "ctrl+shift+g", &fired),
+            Some("analyze")
+        );
+    }
+```
+
+**8e. 验证 + Commit：** `cd src-tauri && cargo test` → 56 + 6 新增 = 62 项全绿（clippy 无本任务新增警告）；提交信息 `fix: plan-based hotkey rebind with rollback and same-value retry`。
+
 ---
 
 ### Task 3: 前端热键设置输入框
@@ -507,7 +658,30 @@ export function renderPicker(
 }
 ```
 
-- [ ] **Step 6: 类型检查 + 回归**
+- [ ] **Step 6: 注册失败可见性（热键状态查询）**
+
+> 质量评审 Important #3：`setup` 注册失败只 `eprintln!`，双击启动的用户看不到 stderr——「启动崩」被换成了「静默坏」。本步把「热键是否真的生效」暴露到 UI。
+
+`commands.rs` 加命令（签名带 `AppHandle` 以访问全局快捷键注册表）：
+
+```rust
+/// 查询两个热键的真实注册状态（setup 期注册失败对用户可见的唯一途径）。
+#[tauri::command]
+pub fn hotkey_status(state: State<'_, AppState>, app: AppHandle) -> (bool, bool) {
+    let cfg = state.config.lock().unwrap().clone();
+    let gs = app.global_shortcut();
+    (
+        gs.is_registered(cfg.hotkey.as_str()),
+        gs.is_registered(cfg.talent_hotkey.as_str()),
+    )
+}
+```
+
+`lib.rs` 的 `generate_handler!` 列表注册 `commands::hotkey_status`。
+
+`renderPicker` 挂载后异步查询一次（`main.ts` 里 `await invoke("hotkey_status")`），若任一为 false，在对应热键输入框下方渲染一行 `picker-note` 风格提示：`⚠ {热键} 未生效（可能被其他程序占用），重新按下组合键保存即可重试`。保存成功后（`onHotkey` resolve）重新查询一次刷新提示。
+
+- [ ] **Step 7: 类型检查 + 回归**
 
 Run: `npx tsc --noEmit`
 Expected: 0 errors
@@ -515,11 +689,11 @@ Expected: 0 errors
 Run: `cd src-tauri && cargo test`
 Expected: PASS
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
-git add src/ui.ts src/main.ts src/overlay.css
-git commit -m "feat: hotkey settings inputs with capture and rollback"
+git add src/ui.ts src/main.ts src/overlay.css src-tauri/src/commands.rs src-tauri/src/lib.rs
+git commit -m "feat: hotkey settings inputs with capture, rollback and status"
 ```
 
 ---
