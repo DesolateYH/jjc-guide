@@ -47,6 +47,16 @@ pub fn set_config(
 ) -> Result<(), String> {
     let old = state.config.lock().unwrap().clone();
     let gs = app.global_shortcut();
+    // 推送热键合法性/冲突校验前置：任何保存只要启用推送就检查（不设「是否变化」前提），
+    // 避免「主热键改成推送热键」绕过校验造成一键双触发；纯校验无副作用，失败不产生注册分歧。
+    if cfg.napcat.enabled {
+        crate::config::validate_hotkey(&cfg.napcat.push_hotkey)?;
+        if crate::config::same_hotkey(&cfg.napcat.push_hotkey, &cfg.hotkey)
+            || crate::config::same_hotkey(&cfg.napcat.push_hotkey, &cfg.talent_hotkey)
+        {
+            return Err("推送热键不能与阵容/奇穴热键相同".into());
+        }
+    }
     let registered = (
         gs.is_registered(cfg.hotkey.as_str()),
         gs.is_registered(cfg.talent_hotkey.as_str()),
@@ -78,18 +88,14 @@ pub fn set_config(
             done.push(h.clone());
         }
     }
-    // 推送热键：启用且有变化时换绑（冲突/非法直接报错，与上方换绑风格一致）；
-    // 禁用时注销旧的。旧键本就未注册时注销失败忽略（启动期注册失败只打了日志）。
-    if cfg.napcat.enabled != old.napcat.enabled
+    // 推送热键：启用且有变化时换绑；禁用时注销旧的。
+    // 同值但当前未注册（启动期注册失败）时也在本次保存重试。冲突/非法已在顶部前置校验。
+    // 旧键本就未注册时注销失败忽略（启动期注册失败只打了日志）。
+    let push_needs_rebind = cfg.napcat.enabled != old.napcat.enabled
         || cfg.napcat.push_hotkey != old.napcat.push_hotkey
-    {
+        || (cfg.napcat.enabled && !gs.is_registered(cfg.napcat.push_hotkey.as_str()));
+    if push_needs_rebind {
         if cfg.napcat.enabled {
-            if cfg.napcat.push_hotkey == cfg.hotkey
-                || cfg.napcat.push_hotkey == cfg.talent_hotkey
-            {
-                return Err("推送热键不能与阵容/奇穴热键相同".into());
-            }
-            crate::config::validate_hotkey(&cfg.napcat.push_hotkey)?;
             let _ = gs.unregister(old.napcat.push_hotkey.as_str());
             if let Err(e) = gs.register(cfg.napcat.push_hotkey.as_str()) {
                 // 回滚：恢复旧推送热键，保证失败后原有热键仍可用。
