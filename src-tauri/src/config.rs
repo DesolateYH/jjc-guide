@@ -215,6 +215,47 @@ pub fn hotkey_action(analyze: &str, talent: &str, fired: &Shortcut) -> Option<&'
     None
 }
 
+/// 一次热键更新的执行计划；由 plan_hotkey_update 纯函数产出。
+#[derive(Debug, PartialEq)]
+pub struct HotkeyPlan {
+    pub unregister: Vec<String>,
+    pub register: Vec<String>,
+}
+
+/// 决定热键更新的注销/注册序列。返回 Ok(None) 表示无需动作。
+/// - 触发条件：值有变化，或目标键当前未注册（启动注册失败后的同值重试）
+/// - 校验：两个新键可解析，且**解析后**不相等（大小写差异绕过字符串比较的漏洞在此堵住）
+pub fn plan_hotkey_update(
+    old: &Config,
+    new: &Config,
+    registered: (bool, bool),
+) -> Result<Option<HotkeyPlan>, String> {
+    let changed = old.hotkey != new.hotkey || old.talent_hotkey != new.talent_hotkey;
+    if !changed && registered.0 && registered.1 {
+        return Ok(None);
+    }
+    validate_hotkey(&new.hotkey)?;
+    validate_hotkey(&new.talent_hotkey)?;
+    if let (Ok(a), Ok(b)) = (Shortcut::from_str(&new.hotkey), Shortcut::from_str(&new.talent_hotkey)) {
+        if a == b {
+            return Err("两个热键不能相同".into());
+        }
+    }
+    let mut unregister = Vec::new();
+    for h in [&old.hotkey, &old.talent_hotkey] {
+        if !unregister.iter().any(|x| x == h) {
+            unregister.push((*h).clone());
+        }
+    }
+    let mut register = Vec::new();
+    for h in [&new.hotkey, &new.talent_hotkey] {
+        if !register.iter().any(|x| x == h) {
+            register.push((*h).clone());
+        }
+    }
+    Ok(Some(HotkeyPlan { unregister, register }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -357,5 +398,51 @@ mod tests {
         );
         // 配置里有非法热键时静默不路由，不得 panic。
         assert_eq!(super::hotkey_action("bad!!", "Ctrl+Shift+T", &fired), None);
+    }
+
+    #[test]
+    fn plan_skips_when_unchanged_and_registered() {
+        let cfg = Config::default();
+        assert!(super::plan_hotkey_update(&cfg, &Config::default(), (true, true)).unwrap().is_none());
+    }
+
+    #[test]
+    fn plan_retries_when_target_not_registered() {
+        let cfg = Config::default();
+        let plan = super::plan_hotkey_update(&cfg, &Config::default(), (false, true))
+            .unwrap()
+            .expect("目标键未注册时即使值未变也必须重试");
+        assert_eq!(plan.register, vec!["Ctrl+Shift+G", "Ctrl+Shift+T"]);
+    }
+
+    #[test]
+    fn plan_rejects_same_key_differing_only_by_case() {
+        let new = Config { talent_hotkey: "CTRL+SHIFT+G".into(), ..Default::default() };
+        assert!(super::plan_hotkey_update(&Config::default(), &new, (true, true)).is_err());
+    }
+
+    #[test]
+    fn plan_swap_registers_and_unregisters_both() {
+        let old = Config { talent_hotkey: "Ctrl+Shift+Y".into(), ..Default::default() };
+        let new = Config {
+            hotkey: "Ctrl+Shift+Y".into(),
+            talent_hotkey: "Ctrl+Shift+G".into(),
+            ..Default::default()
+        };
+        let plan = super::plan_hotkey_update(&old, &new, (true, true)).unwrap().unwrap();
+        assert_eq!(plan.unregister, vec!["Ctrl+Shift+G", "Ctrl+Shift+Y"]);
+        assert_eq!(plan.register, vec!["Ctrl+Shift+Y", "Ctrl+Shift+G"]);
+    }
+
+    #[test]
+    fn hotkey_action_matches_across_case_variants() {
+        // 解析后相同即视为同一键：大小写变体路由到 analyze（先匹配者优先）。
+        use std::str::FromStr;
+        use tauri_plugin_global_shortcut::Shortcut;
+        let fired = Shortcut::from_str("ctrl+shift+g").unwrap();
+        assert_eq!(
+            super::hotkey_action("Ctrl+Shift+G", "ctrl+shift+g", &fired),
+            Some("analyze")
+        );
     }
 }
