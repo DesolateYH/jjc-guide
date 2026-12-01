@@ -1,6 +1,7 @@
 //! NapCat 推送：从 KB 数据自动推导战报文本并经 OneBot HTTP API 发送。
 //! 推导规则见 docs/superpowers/specs/2026-12-01-napcat-push-design.md。
 
+use crate::config::NapcatConfig;
 use crate::model::{ComboGuide, GuideCard, MatchupGuide, Point};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -210,6 +211,47 @@ pub fn build_message(card: &GuideCard, data_dir: &str, now: &str) -> Result<Stri
     Ok(out)
 }
 
+/// 推送前的配置完整性校验；未启用/地址/token/群号任一缺失即拒绝。
+pub fn validate(cfg: &NapcatConfig) -> Result<(), String> {
+    if !cfg.enabled
+        || cfg.url.trim().is_empty()
+        || cfg.token.trim().is_empty()
+        || cfg.group_id == 0
+    {
+        return Err("NapCat 推送未配置".into());
+    }
+    Ok(())
+}
+
+/// 经 OneBot 11 HTTP API 发送群消息，5 秒超时。
+pub async fn send(cfg: &NapcatConfig, message: &str) -> Result<(), String> {
+    validate(cfg)?;
+    let url = format!("{}/send_group_msg", cfg.url.trim_end_matches('/'));
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .map_err(|e| format!("构建 HTTP 客户端失败：{e}"))?;
+    let resp = client
+        .post(&url)
+        .header("Authorization", format!("Bearer {}", cfg.token.trim()))
+        .json(&serde_json::json!({ "group_id": cfg.group_id, "message": message }))
+        .send()
+        .await
+        .map_err(|e| format!("无法连接 NapCat（{}）：{e}", cfg.url))?;
+    let status = resp.status();
+    let body: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("NapCat 响应解析失败：{e}"))?;
+    if !status.is_success() {
+        return Err(format!("NapCat 返回错误：HTTP {status}"));
+    }
+    if body.get("retcode").and_then(|v| v.as_i64()) != Some(0) {
+        return Err(format!("NapCat 返回错误：{body}"));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -410,5 +452,24 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let err = build_message(&sample_card(), dir.to_str().unwrap(), "t").unwrap_err();
         assert!(err.contains("quickref.json"), "err = {err}");
+    }
+
+    use crate::config::NapcatConfig;
+
+    #[test]
+    fn validate_rejects_unconfigured() {
+        let mut cfg = NapcatConfig::default();
+        cfg.enabled = false;
+        assert_eq!(validate(&cfg).unwrap_err(), "NapCat 推送未配置");
+        let mut cfg = NapcatConfig::default();
+        cfg.token = "  ".into();
+        assert_eq!(validate(&cfg).unwrap_err(), "NapCat 推送未配置");
+        let mut cfg = NapcatConfig::default();
+        cfg.group_id = 0;
+        assert_eq!(validate(&cfg).unwrap_err(), "NapCat 推送未配置");
+        let mut cfg = NapcatConfig::default();
+        cfg.url = String::new();
+        assert_eq!(validate(&cfg).unwrap_err(), "NapCat 推送未配置");
+        assert!(validate(&NapcatConfig::default()).is_ok());
     }
 }
