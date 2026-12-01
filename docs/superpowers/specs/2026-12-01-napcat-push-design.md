@@ -59,7 +59,7 @@ commands::push_message
 | `push.rs` 推导 | 输入（己方组合 + GuideCard + data 目录），输出纯文本消息；纯函数，可单测 | quickref/matchups/combos JSON |
 | `push.rs` 发送 | POST NapCat `send_group_msg`，5s 超时 | `reqwest` |
 | `commands::push_message` | 读配置、取 `last_card`、组装、发送、回传结果 | `push`、`AppState` |
-| `AppState.last_card` | 缓存最近一次识别的 GuideCard，供热键在悬浮窗不可见时使用 | — |
+| `AppState.last_card` | 缓存最近一次识别的 GuideCard，供热键在悬浮窗不可见时使用；**analyze 未识别到任何敌方心法（enemies 为空）时不写缓存**——避免把全【暂缺】的噪音消息发进真实群，此时推送走「尚无识别结果」错误 | — |
 | 前端「推」按钮 | `invoke("push_message")`，发送中转圈、成功变 ✓、失败显示错误 | Tauri invoke |
 | 设置区块 | 编辑 napcat 配置，走现有 `set_config` | `Config.napcat` |
 
