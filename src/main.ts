@@ -42,7 +42,8 @@ function renderCurrent(): void {
   if (current) renderCard(cardRoot(), current, latestMetrics);
 }
 
-// 在对应热键输入框下方维护一行 picker-note 风格提示；text 为空则移除。
+// 在对应热键输入框下方维护一行 picker-note 状态提示；text 为空则隐藏
+// （保留节点，非移除，避免下次刷新反复重建 DOM），非空时以 is-warn 高亮。
 function showHotkeyNote(field: "hotkey" | "talent_hotkey", text: string): void {
   const input = document.querySelector<HTMLInputElement>(
     `#picker .hotkey-input[data-field="${field}"]`
@@ -55,7 +56,7 @@ function showHotkeyNote(field: "hotkey" | "talent_hotkey", text: string): void {
     if (!text) return;
     note = document.createElement("div");
     note.id = id;
-    note.className = "picker-note";
+    note.className = "picker-note is-warn";
     row.insertAdjacentElement("afterend", note);
   }
   note.textContent = text;

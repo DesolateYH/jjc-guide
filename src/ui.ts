@@ -361,17 +361,25 @@ export function renderPicker(
   });
 
   // 热键捕获：readonly 输入框只收组合键；成功才落显示，失败回滚并提示。
+  // 同值也照常提交——后端 plan_hotkey_update 对「值未变但未注册」会重试，
+  // 这正是 ⚠ 提示承诺的恢复动作，绝不能在前端早退挡掉。
+  const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
   bar.querySelectorAll<HTMLInputElement>(".hotkey-input").forEach((input) => {
     input.addEventListener("keydown", (e) => {
+      if (e.key === "Tab" || e.key === "Escape") return; // 放行焦点遍历/退出
       e.preventDefault();
+      const field = input.dataset.field;
+      if (field !== "hotkey" && field !== "talent_hotkey") return; // 未知名字段静默忽略
       const combo = comboFromEvent(e);
       if (!combo) {
-        showHint("请按至少一个修饰键（Ctrl/Alt/Shift）+ 字母或 F 键");
+        // 修饰键单独按下时静默（组合还没按完）；其余按键才提示，避免 aria-live 逐键朗读噪声。
+        if (!MODIFIER_KEYS.has(e.key)) {
+          showHint("请按至少一个修饰键（Ctrl/Alt/Shift）+ 字母/数字/F 键");
+        }
         return;
       }
-      if (input.value === combo) return;
       const prev = input.value;
-      void onHotkey(input.dataset.field as "hotkey" | "talent_hotkey", combo)
+      void onHotkey(field, combo)
         .then(() => {
           input.value = combo;
           clearHint();
