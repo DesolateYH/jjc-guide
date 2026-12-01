@@ -1,6 +1,11 @@
 //! NapCat 推送：从 KB 数据自动推导战报文本并经 OneBot HTTP API 发送。
 //! 推导规则见 docs/superpowers/specs/2026-12-01-napcat-push-design.md。
 
+use crate::model::{ComboGuide, GuideCard, MatchupGuide, Point};
+use serde::Deserialize;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
 /// 「集火目标选择」要点的标签前缀（不含冒号，冒号在取正文时剥掉）。
 const FIRE_LABEL: &str = "集火目标选择";
 
@@ -39,6 +44,169 @@ pub(crate) fn extract_fire_targets(text: &str, enemies: &[String]) -> Vec<(Strin
         }
     }
     out
+}
+
+#[derive(Debug, Deserialize)]
+pub struct QuickSkill {
+    pub name: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub text: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct QuickRef {
+    pub name: String,
+    pub role: String,
+    #[serde(default)]
+    pub catch: String,
+    #[serde(default)]
+    pub defense: String,
+    #[serde(default)]
+    pub skills: Vec<QuickSkill>,
+}
+
+fn load_json<T: serde::de::DeserializeOwned>(data_dir: &str, file: &str) -> Result<T, String> {
+    let path = Path::new(data_dir).join(file);
+    let raw = std::fs::read_to_string(&path)
+        .map_err(|e| format!("读取 {} 失败：{e}", path.display()))?;
+    serde_json::from_str(&raw).map_err(|e| format!("解析 {file} 失败：{e}"))
+}
+
+/// 要点的出处/时效注记；两者都空时返回空串。
+fn source_note(p: &Point) -> String {
+    match (p.source.is_empty(), p.freshness.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => p.source.clone(),
+        (true, false) => p.freshness.clone(),
+        (false, false) => format!("{} ｜ {}", p.source, p.freshness),
+    }
+}
+
+fn wrap_note(note: &str) -> String {
+    if note.is_empty() {
+        String::new()
+    } else {
+        format!("〔{note}〕")
+    }
+}
+
+/// 分句里是否含「数字 + s」形式的 CD（如 42s、8s）。
+fn has_cd(segment: &str) -> bool {
+    segment
+        .as_bytes()
+        .windows(2)
+        .any(|w| w[0].is_ascii_digit() && w[1] == b's')
+}
+
+/// 从 KB 数据推导整条战报文本。数据缺失/损坏返回可读错误；
+/// 要点级缺失按约定在文本里标【暂缺】，不报错。
+pub fn build_message(card: &GuideCard, data_dir: &str, now: &str) -> Result<String, String> {
+    let quickref: HashMap<String, QuickRef> = load_json(data_dir, "quickref.json")?;
+    let matchups: Vec<MatchupGuide> = load_json(data_dir, "matchups.json")?;
+    let combos: HashMap<String, ComboGuide> = load_json(data_dir, "combos.json")?;
+
+    let own = if card.own_combo.is_empty() {
+        "未预设"
+    } else {
+        card.own_combo.as_str()
+    };
+    let header_vs = if card.enemies.is_empty() {
+        "未知".to_string()
+    } else {
+        card.enemies.join("/")
+    };
+
+    let mut out = String::new();
+    out.push_str(&format!("【JJC】{own} vs {header_vs}\n\n"));
+
+    // 一、集火顺序：命中「己方组合 + 敌方类型」的对阵要点，提取敌方心法优先级。
+    out.push_str("一、集火顺序\n");
+    let fire_points: Vec<&Point> = matchups
+        .iter()
+        .filter(|m| m.own_combo == card.own_combo && m.enemy_type == card.enemy_type)
+        .flat_map(|m| m.points.iter())
+        .filter(|p| p.text.starts_with(FIRE_LABEL))
+        .collect();
+    let mut n = 0usize;
+    for p in &fire_points {
+        for (name, clause) in extract_fire_targets(&p.text, &card.enemies) {
+            n += 1;
+            out.push_str(&format!("{n}. {name} ｜ {clause}{}\n", wrap_note(&source_note(p))));
+        }
+    }
+    if n == 0 {
+        out.push_str("集火顺序：【暂缺】（KB 无此对阵的集火要点）\n");
+    }
+    out.push('\n');
+
+    // 二、敌方弱点与关键技能：quickref 的 catch + 技能 CD + 含 CD 的保命句。
+    out.push_str("二、敌方弱点与关键技能\n");
+    if card.enemies.is_empty() {
+        out.push_str("【暂缺】未识别到敌方心法\n");
+    }
+    for name in &card.enemies {
+        let Some(ref_) = quickref.get(name) else {
+            out.push_str(&format!("◆ {name}\n【暂缺】（KB 无此心法条目）\n"));
+            continue;
+        };
+        out.push_str(&format!("◆ {name}（{}）\n", ref_.role));
+        if ref_.catch.trim().is_empty() {
+            out.push_str("抓点：【暂缺】\n");
+        } else {
+            out.push_str(&format!("抓点：{}\n", ref_.catch));
+        }
+        let mut seen = HashSet::new();
+        let skills: Vec<&str> = ref_
+            .skills
+            .iter()
+            .filter(|s| s.tags.iter().any(|t| t == "catch" || t == "burst"))
+            .filter(|s| !s.text.trim().is_empty())
+            .filter(|s| seen.insert(s.name.clone()))
+            .map(|s| s.text.as_str())
+            .collect();
+        if skills.is_empty() {
+            out.push_str("技能：【暂缺】\n");
+        } else {
+            out.push_str(&format!("技能：{}\n", skills.join("；")));
+        }
+        let cds: Vec<&str> = ref_
+            .defense
+            .split('；')
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && has_cd(s))
+            .collect();
+        if !cds.is_empty() {
+            out.push_str(&format!("保命：{}\n", cds.join("；")));
+        }
+    }
+    out.push('\n');
+
+    // 三、我方流派：己方组合要点里含「流派/流血」的原文。
+    out.push_str("三、我方流派\n");
+    if card.own_combo.is_empty() {
+        out.push_str("我方流派：【暂缺】（未预设己方组合）\n");
+    } else if let Some(combo) = combos.get(&card.own_combo) {
+        let points: Vec<&Point> = combo
+            .sections
+            .iter()
+            .flat_map(|s| s.points.iter())
+            .filter(|p| p.text.contains("流派") || p.text.contains("流血"))
+            .collect();
+        if points.is_empty() {
+            out.push_str("我方流派：【暂缺】\n");
+        } else {
+            for p in points {
+                out.push_str(&format!("- {}{}\n", p.text, wrap_note(&source_note(p))));
+            }
+        }
+    } else {
+        out.push_str("我方流派：【暂缺】（KB 无该组合条目）\n");
+    }
+    out.push('\n');
+    out.push_str(&format!("生成时间：{now}\n"));
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -93,5 +261,136 @@ mod tests {
         assert_eq!(got.len(), 2);
         assert_eq!(got[0].0, "天策");
         assert_eq!(got[1].0, "藏剑");
+    }
+
+    use crate::model::GuideCard;
+    use std::path::PathBuf;
+
+    /// 在临时目录写入最小 quickref/matchups/combos，返回目录路径。
+    fn fixture_data_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "jjc-push-fixture-{}-{tag}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("quickref.json"),
+            r#"{
+  "天策": {"name":"天策","role":"近战","catch":"单解控：疾如风42s全解，风一交即有30s真空。【旧+苍】","defense":"守如山受伤-80%持续8s；御完全抵御一次伤害（未破前免疫DOT）；啸如虎气血<40%免死10s","skills":[
+    {"name":"疾如风","cd":"42s","tags":["burst","catch"],"text":"疾如风 42s（唯一解控·免控3s）【旧·待复核】"},
+    {"name":"破重围","cd":"30s","tags":["catch"],"text":"破重围 30s（ACT约2s·13段）【旧·待复核】"},
+    {"name":"守如山","cd":"90s","tags":["defense"],"text":"守如山 90s（-80%减伤8s）【旧·待复核】"}
+  ]},
+  "藏剑": {"name":"藏剑","role":"近战","catch":"啸日2层充能用完即无解控。【旧+苍】","defense":"","skills":[
+    {"name":"探梅","cd":"45s","tags":["defense"],"text":"探梅 45s（解控+免控）"},
+    {"name":"风来玉树","cd":"60s","tags":["burst"],"text":"风来玉树 60s（风车）"}
+  ]},
+  "奶花": {"name":"奶花","role":"治疗","catch":"提针读条可打断。","defense":"","skills":[]}
+}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("matchups.json"),
+            r#"[{"own_combo":"策藏","enemy_type":"双近战菜刀","points":[
+  {"text":"集火目标选择：优先压对方天策，限制其上马与踩倒节奏；其次抓对方藏剑真空期（啸日结束后身板脆）。","source":"https://example.com/a","freshness":"旧赛季需复核"},
+  {"text":"起手与节奏：突+龙吟。","source":"","freshness":""}
+]}]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("combos.json"),
+            r#"{"策藏":{"key":"策藏","name":"策藏（天策 + 藏剑）","sections":[
+  {"title":"一、组合定位与分工","points":[{"text":"定位：天策辅助外功。","source":"","freshness":""}]},
+  {"title":"奇穴切换","points":[{"text":"奇穴切换提示（方向）：天策偏破重围（补封轻/补伤害）或流血压制。","source":"https://example.com/b","freshness":"旧赛季需复核"}]}
+]}}"#,
+        )
+        .unwrap();
+        dir
+    }
+
+    fn sample_card() -> GuideCard {
+        GuideCard {
+            tier: "成套攻略".into(),
+            own_combo: "策藏".into(),
+            enemies: vec!["天策".into(), "藏剑".into(), "奶花".into()],
+            enemy_type: "双近战菜刀".into(),
+            sections: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn build_message_full_snapshot() {
+        let dir = fixture_data_dir("full");
+        let card = sample_card();
+        let msg = build_message(&card, dir.to_str().unwrap(), "2026-12-01 12:00:00").unwrap();
+        let expected = "\
+【JJC】策藏 vs 天策/藏剑/奶花
+
+一、集火顺序
+1. 天策 ｜ 优先压对方天策，限制其上马与踩倒节奏〔https://example.com/a ｜ 旧赛季需复核〕
+2. 藏剑 ｜ 其次抓对方藏剑真空期（啸日结束后身板脆）〔https://example.com/a ｜ 旧赛季需复核〕
+
+二、敌方弱点与关键技能
+◆ 天策（近战）
+抓点：单解控：疾如风42s全解，风一交即有30s真空。【旧+苍】
+技能：疾如风 42s（唯一解控·免控3s）【旧·待复核】；破重围 30s（ACT约2s·13段）【旧·待复核】
+保命：守如山受伤-80%持续8s；啸如虎气血<40%免死10s
+◆ 藏剑（近战）
+抓点：啸日2层充能用完即无解控。【旧+苍】
+技能：风来玉树 60s（风车）
+◆ 奶花（治疗）
+抓点：提针读条可打断。
+技能：【暂缺】
+
+三、我方流派
+- 奇穴切换提示（方向）：天策偏破重围（补封轻/补伤害）或流血压制。〔https://example.com/b ｜ 旧赛季需复核〕
+
+生成时间：2026-12-01 12:00:00
+";
+        assert_eq!(msg, expected);
+    }
+
+    #[test]
+    fn build_message_fire_missing_when_no_matchup() {
+        let dir = fixture_data_dir("nofire");
+        let mut card = sample_card();
+        card.enemy_type = "内战".into(); // fixture 只有「双近战菜刀」条目
+        let msg = build_message(&card, dir.to_str().unwrap(), "t").unwrap();
+        assert!(msg.contains("集火顺序：【暂缺】（KB 无此对阵的集火要点）"));
+    }
+
+    #[test]
+    fn build_message_unknown_enemy_gets_placeholder() {
+        let dir = fixture_data_dir("unknown");
+        let mut card = sample_card();
+        card.enemies = vec!["天策".into(), "未知".into(), "冰心".into()];
+        let msg = build_message(&card, dir.to_str().unwrap(), "t").unwrap();
+        assert!(msg.contains("◆ 未知\n【暂缺】（KB 无此心法条目）"));
+        // 「冰心」不在 fixture quickref 里，同样占位
+        assert!(msg.contains("◆ 冰心\n【暂缺】（KB 无此心法条目）"));
+    }
+
+    #[test]
+    fn build_message_flow_variants() {
+        let dir = fixture_data_dir("flow");
+        // 己方未预设
+        let mut card = sample_card();
+        card.own_combo = String::new();
+        let msg = build_message(&card, dir.to_str().unwrap(), "t").unwrap();
+        assert!(msg.contains("我方流派：【暂缺】（未预设己方组合）"));
+        assert!(msg.contains("【JJC】未预设 vs 天策/藏剑/奶花"));
+        // 组合不在 combos.json
+        let mut card = sample_card();
+        card.own_combo = "策蓬".into();
+        let msg = build_message(&card, dir.to_str().unwrap(), "t").unwrap();
+        assert!(msg.contains("我方流派：【暂缺】（KB 无该组合条目）"));
+    }
+
+    #[test]
+    fn build_message_missing_data_file_is_error() {
+        let dir = std::env::temp_dir().join(format!("jjc-push-empty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let err = build_message(&sample_card(), dir.to_str().unwrap(), "t").unwrap_err();
+        assert!(err.contains("quickref.json"), "err = {err}");
     }
 }
