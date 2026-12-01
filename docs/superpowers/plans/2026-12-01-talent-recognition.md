@@ -438,6 +438,8 @@ export function renderPicker(
     <div class="row"><label>奇穴热键</label><input class="hotkey-input" data-field="talent_hotkey" readonly value="${escapeHtml(cfg?.talent_hotkey ?? "Ctrl+Shift+T")}" /></div>
 ```
 
+（`??` 兜底仅用于展示——`cfg` 整体为 null 的极端情况。默认值以 Rust 侧 `config.rs` 为唯一权威，前端不得用这两个字符串做任何业务判断；`cfg` 正常时字段必然存在。）
+
 `picker-note` 文案改为：
 
 ```html
@@ -2067,7 +2069,12 @@ pub fn default_talent_profiles() -> HashMap<String, Vec<SlotRect>> {
 }
 ```
 
-`Config::default()` 与 `#[serde(default = ...)]` 把 `talent_profiles` 初始值从 `HashMap::new()` 换成 `default_talent_profiles()`（注意 `backfill_slot_profiles` 同款处理：旧配置 `talent_profiles` 为空时也回填，避免手动清空后无法恢复内置档案）。
+`Config::default()` 与 `#[serde(default = ...)]` 把 `talent_profiles` 初始值从 `HashMap::new()` 换成 `default_talent_profiles()`，并完成回填链（**本步必须同步改以下三处测试与代码，否则 Task 1 的测试会红**）：
+
+1. **回填**：`backfill_slot_profiles` 改名为 `backfill_profiles`（它将同时管两份档案），内部对 `slot_profiles` 与 `talent_profiles` 分别做「空则回填内置值」；`load()` 调用点同步改名。`Config::save()` 会把 `"talent_profiles": {}` 落盘给所有老用户——serde default 只在 key 缺失时生效，回填是唯一兜底。
+2. **改 Task 1 的两个测试**（标定后 `is_empty` 断言必然失败，属预期变更，不是回归）：`old_config_defaults_talent_fields` 与 `default_talent_profiles_empty_until_calibrated` 中的 `assert!(cfg.talent_profiles.is_empty())` 改为 `assert!(!cfg.talent_profiles.is_empty())`（若只改 serde 属性不改 `Config::default()`，前者的旧 JSON 路径仍为空——此时以实际走的路径为准，两测试都断言「非空 + 每个矩形 `SlotRect::valid`」）。函数可改名 `old_config_gets_default_talent_profiles` / `default_talent_profiles_present_after_calibration`。
+3. **新增回填测试**：照 `empty_slot_profiles_are_backfilled` 的写法加 `empty_talent_profiles_are_backfilled`——旧 JSON 显式带 `"talent_profiles":{}`，经 `load` 同款回填逻辑（测试内直接调改名后的回填函数）后非空。
+4. 顺手更新 `config.rs` 中 `talent_profiles` 字段注释：「首版为空：等真实面板截图标定后写入…」在标定完成后改为指向 `default_talent_profiles()` 的现状描述，避免注释与代码相反。
 
 - [ ] **Step 3: 回算测试**
 
