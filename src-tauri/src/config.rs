@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::str::FromStr;
+use tauri_plugin_global_shortcut::Shortcut;
 
 fn default_talent_hotkey() -> String {
     "Ctrl+Shift+T".into()
@@ -194,6 +196,25 @@ impl Config {
     }
 }
 
+/// 校验热键字符串可被 global-shortcut 解析；返回可读错误，绝不 panic。
+pub fn validate_hotkey(s: &str) -> Result<(), String> {
+    Shortcut::from_str(s)
+        .map(|_| ())
+        .map_err(|e| format!("热键「{s}」无效：{e}"))
+}
+
+/// 判断这次触发的是哪条链路：Some("analyze") / Some("talent") / None。
+/// 任一配置字符串非法或都不匹配时返回 None。
+pub fn hotkey_action(analyze: &str, talent: &str, fired: &Shortcut) -> Option<&'static str> {
+    if Shortcut::from_str(analyze).ok().as_ref() == Some(fired) {
+        return Some("analyze");
+    }
+    if Shortcut::from_str(talent).ok().as_ref() == Some(fired) {
+        return Some("talent");
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -304,5 +325,37 @@ mod tests {
         let cfg = Config::default();
         assert!(cfg.talent_profiles.is_empty());
         assert_eq!(cfg.talent_hotkey, "Ctrl+Shift+T");
+    }
+
+    #[test]
+    fn validate_hotkey_accepts_and_rejects() {
+        assert!(super::validate_hotkey("Ctrl+Shift+G").is_ok());
+        assert!(super::validate_hotkey("").is_err());
+        assert!(super::validate_hotkey("+++").is_err());
+        assert!(super::validate_hotkey("Ctrl+Shift+NotAKey").is_err());
+        // 非法输入只返回 Err，不得 panic。
+    }
+
+    #[test]
+    fn hotkey_action_routes_by_config() {
+        use std::str::FromStr;
+        use tauri_plugin_global_shortcut::Shortcut;
+        let fired = Shortcut::from_str("Ctrl+Shift+G").unwrap();
+        let fired_talent = Shortcut::from_str("Ctrl+Shift+T").unwrap();
+        let fired_other = Shortcut::from_str("Ctrl+Shift+Y").unwrap();
+        assert_eq!(
+            super::hotkey_action("Ctrl+Shift+G", "Ctrl+Shift+T", &fired),
+            Some("analyze")
+        );
+        assert_eq!(
+            super::hotkey_action("Ctrl+Shift+G", "Ctrl+Shift+T", &fired_talent),
+            Some("talent")
+        );
+        assert_eq!(
+            super::hotkey_action("Ctrl+Shift+G", "Ctrl+Shift+T", &fired_other),
+            None
+        );
+        // 配置里有非法热键时静默不路由，不得 panic。
+        assert_eq!(super::hotkey_action("bad!!", "Ctrl+Shift+T", &fired), None);
     }
 }
