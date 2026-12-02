@@ -67,7 +67,7 @@
 
 ### 修复轮落地（2026-12-02）
 - **Task 7 已闭环**：跟进 `4b6882b`（seq 注释诚实化 / 图标库错误指引 / 拒绝 assign("未知") / last_card 注释）——controller 亲验 4 处 grep 各 1 命中 + cargo 81 绿。verdict 本为 Yes。
-- **Task 6 修复 `c7452c0`**：① seen 按组作用域（真 bug：双敌占位行）② contains→starts_with（controller 裁决采纳，标记正确性>压缩）③ 损坏 JSON eprintln ④ 空组守卫 ⑤ doc 并集措辞 ⑥ 5 新测试；双变异自证（seen 移外→红、改回 contains→红）；86 全绿。复审运行中。
+- **Task 6 修复 `c7452c0`**：① seen 按组作用域（真 bug：双敌占位行）② contains→starts_with（controller 裁决采纳，标记正确性>压缩）③ 损坏 JSON eprintln ④ 空组守卫 ⑤ doc 并集措辞 ⑥ 测试部分落地（实为 2 新测试/83 绿——原记录按计划条目数误估为 5/86，以此为准）；双变异自证（seen 移外→红、改回 contains→红）。**复审 ❌ 4 缺口**：6d 空组守卫未写、6f(iv) 跨桶去重/(v) 幻影排序/(ii) 前缀不叠加 三测试缺失（均有变异实证改坏仍绿）→ 补丁执行中。
 - **Task 8 修复 `dfbb6f5`**：自动展开（控制器决策）+ epoch 守卫（捕获不自增）+ talentScan=null + CSS 死字号 + TalentMetrics 类型 + aria/focus-visible；tsc 0 / cargo 81 / pytest 24；唯一偏离 = invoke<TalentScan>(...) 泛型形式（类型所需）。复审运行中。
 - **Task 10 修复**：运行中（Critical 现状口径 + 4 Important + 顺手 Minor）。
 - 三份 Task 6 评审的共同裁决已固化进计划 Step 6；数据契约门禁（综合桶净化）挂 Task 11。
