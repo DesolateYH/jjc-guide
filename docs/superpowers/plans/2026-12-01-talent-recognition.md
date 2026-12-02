@@ -2101,11 +2101,12 @@ async function assignTalent(cls: string): Promise<void> {
 
 `listen("analysis-result", ...)` 闭包内加同样四行（后端已重置状态，前端同步清条并作废在途 seq）。
 
-`renderPicker` 的 `onChange` 回调里（`current = card;` 之后）加同样四行（手动纠正同样是阵容识别重置点）。
+`renderPicker` 的 `onChange` 回调里（`current = card;` 之后）加同样四行（手动纠正同样是阵容识别重置点；下面代码块漏贴的第 3 行就是 `talentSeq++`——三处重置路径必须都有它，Task 4 Rec #1 前端半）：
 
 ```ts
         talentScan = null;
         talentMetrics = null;
+        talentSeq++;
         refreshTalentBar();
 ```
 
@@ -2178,7 +2179,9 @@ Run: `cd src-tauri && cargo test`
 Expected: PASS
 
 Run: `python3.13 -m pytest tools/tests -q`
-Expected: PASS（17 项）
+Expected: PASS（项数以并行批次落地为准：Task 5 后基线 20、Task 9 并行 +3 → 23；以实际输出为准）
+
+**Step 6 手动冒烟（`npx tauri dev` 交互热键验证）不在 subagent 执行范围**——记档到最终人工验收（与 Task 11 截图验收合并）。本任务只做 Step 1-5 + 7。
 
 - [ ] **Step 6: 手动冒烟（本机 macOS，识别会走 screencapture）**
 
