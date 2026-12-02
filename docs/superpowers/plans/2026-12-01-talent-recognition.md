@@ -2472,6 +2472,293 @@ git commit -m "docs: request enemy talent panel screenshots for calibration"
 
 ---
 
+### Task 11A: 奇穴内容门禁 · 数据侧（无需截图；最终评审 Important #2）
+
+> 最终评审背书的硬门禁：`综合` 桶实为全库名字索引（实测 1001 条目/1450 点，234 点以门派·心法前缀开头、74 个碎片名如 `第一层`/`技能`/`选择`），union 会把跨门派内容挂进任意心法分组（真实样本：奶毒分组出现冰心防断疗、毒经分组出现花间内容）。**识别点亮（Task 11）前必须完成**，否则特性带错内容上线。
+
+**Files:**
+- Modify: `tools/build_data.py`
+- Modify: `tools/tests/test_build_data.py`
+- Create: `data/talents.json`（重建产物）
+
+- [ ] **Step 1: 写失败测试**
+
+`tools/tests/test_build_data.py` 追加：
+
+```python
+def test_comprehensive_bucket_filters_scoped_and_junk(tmp_path):
+    kb = tmp_path / "kb"
+    (kb / "06-组合打法").mkdir(parents=True)
+    (kb / "06-组合打法" / "x.md").write_text(
+        "- 冰心防断疗：没点承华时先处理。\n"      # 类名前缀 → 过滤
+        "- 模式·测试：没点青阳时改。\n"            # X·Y： → 过滤
+        "- 武学修复（PVP 相关）：没点青阳时改。\n"  # X（Y）： → 过滤
+        "- 奇穴第一层该怎么点。\n"                # 碎片名 → 整条目跳过
+        "- 奇穴技能有哪些。\n"                    # 碎片名 → 整条目跳过
+        "- 没点青阳时：灭没有免控。\n"            # 通用条件句 → 保留
+        "\n", encoding="utf-8")
+    out = build_data.parse_talents(str(kb))
+    zh = out["综合"]["talents"]
+    names = {e["name"] for e in zh}
+    assert "青阳" in names, "通用条件句必须保留"
+    assert "第一层" not in names and "技能" not in names, "碎片名必须剔除"
+    texts = [p["text"] for e in zh for p in e["points"]]
+    assert any("没点青阳时" in t for t in texts)
+    assert not any(t.startswith("冰心防断疗") for t in texts)
+    assert not any("武学修复" in t for t in texts)
+    import re as _re
+    assert not any(_re.match(r"^[一-龥]{2,4}·", t) for t in texts)
+
+def test_comprehensive_bucket_scoped_and_junk_free():
+    # 真实产物锚点：综合桶零门派前缀、零碎片名（变异时必须红）。
+    import json, os, re
+    base = os.path.join(os.path.dirname(__file__), "..", "..", "data")
+    with open(os.path.join(base, "talents.json"), encoding="utf-8") as f:
+        data = json.load(f)
+    with open(os.path.join(base, "classes.json"), encoding="utf-8") as f:
+        cls_names = set(json.load(f).keys())
+    zh = data.get("综合", {"talents": []})["talents"]
+    assert zh, "综合桶不应为空"
+    for e in zh:
+        assert not build_data._is_junk_composite_name(e["name"]), f"碎片名: {e['name']}"
+        for p in e["points"]:
+            assert not build_data._is_scoped_point(p["text"], cls_names), f"{e['name']}: {p['text'][:40]}"
+```
+
+并**修改既有** `test_talents_json_artifact` 的已知样例锚点：原「承华/没点承华」样例的源句以 `冰心防断疗：` 开头、会被净化正确过滤（其「没点承华」文本只存在于综合桶这一处）→ 改用必然存活的乘龙样例，加注释说明：
+
+```python
+    # 已知条件句锚点：原承华/没点承华 样例源句为「冰心防断疗：…」（类名前缀），
+    # 被综合桶净化正确过滤——改用必然存活的乘龙样例（源句以【碧海逍遥】开头，非门派前缀）。
+    known = any(
+        entry["name"] == "乘龙" and any("不点乘龙" in p["text"] for p in entry["points"])
+        for bucket in data.values() for entry in bucket["talents"]
+    )
+    assert known, "已知条件句「不点乘龙」应存在于产物"
+```
+
+（结构断言、去重契约、规模断言全部保留不动。）
+
+- [ ] **Step 2: 确认失败**
+
+Run: `python3.13 -m pytest tools/tests/test_build_data.py -q`
+Expected: 新增 2 个测试中 artifact 锚点 **FAIL**（现有产物未净化）；tmp 过滤测试若先写实现逻辑则同轮红/绿皆可，最终以 Step 4 全绿为准。
+
+- [ ] **Step 3: 实现净化**
+
+`tools/build_data.py` 在 `_talent_names` 之前加（判定函数模块级、可测）：
+
+```python
+# --- 综合桶净化（Task 11A，最终评审 Important #2）---
+# 类名集合：与 parse_talents 归属同谓词（CLASS_DIRS 且非 00- 开头的 .md 文件名 stem）。
+def _collect_class_names(kb: str):
+    names = set()
+    for root, dirs, files in os.walk(kb):
+        dirs[:] = sorted(d for d in dirs if d not in TALENT_SKIP_DIRS)
+        for fn in sorted(files):
+            if fn.lower().endswith(".md") and not fn.startswith("00-"):
+                rel = os.path.relpath(os.path.join(root, fn), kb)
+                if rel.split(os.sep)[0] in CLASS_DIRS:
+                    names.add(os.path.splitext(fn)[0])
+    return names
+
+def _is_scoped_point(text: str, class_names) -> bool:
+    """综合桶正文以「门派/心法/模式」前缀开头 → 非心法无关，剔除。
+    形态（实测 234/1450 命中）：类名开头（霸刀北傲诀：/天策破重围…）、
+    前 12 字内含类名（冰心防断疗：/衍天宗太玄经：）、X·Y：、X（Y）：。"""
+    if any(text.startswith(c) for c in class_names):
+        return True
+    m = re.match(r"^.{0,12}?[：:]", text)
+    if m and any(c in m.group(0) for c in class_names):
+        return True
+    if re.match(r"^[一-龥]{2,4}·[一-龥]{2,6}[：:]", text):
+        return True
+    if re.match(r"^[一-龥]{2,6}（[^）]{2,8}）[：:]", text):
+        return True
+    return False
+
+_JUNK_NAME_LAYER_RE = re.compile(r"^第[一二三四五六七八九十]+[层重套]")
+_JUNK_NAME_KEYWORDS = ("选择", "推荐", "代码", "技能", "体系", "数量", "方案",
+                       "精简", "层数", "产生", "耗蓝", "占公共", "后增伤")
+
+def _is_junk_composite_name(name: str) -> bool:
+    """综合桶里的句子碎片名（实测 27 个第X层式 + 47 个关键词式）。
+    仅用于综合桶；真实奇穴名零命中（类桶名验证见测试）。"""
+    if _JUNK_NAME_LAYER_RE.match(name):
+        return True
+    if name in _JUNK_NAME_KEYWORDS:
+        return True
+    return len(name) >= 3 and any(k in name for k in _JUNK_NAME_KEYWORDS)
+```
+
+`parse_talents` 修改：
+1. 函数开头（`out = {}` 之前）先做一遍 `class_names = _collect_class_names(kb)`（轻量文件名遍历）；
+2. 合并循环里，对 `cls == "综合"` 的条目先过滤：
+
+```python
+            for name, pts in extract_talent_points(lines, src).items():
+                if cls == "综合":
+                    if _is_junk_composite_name(name):
+                        continue
+                    pts = [p for p in pts if not _is_scoped_point(p["text"], class_names)]
+                    if not pts:
+                        continue   # 全被过滤 → 不建条目（保持「条目必有要点」契约）
+                bucket = out.setdefault(cls, {"talents": []})
+                ...（既有合并逻辑不动）
+```
+
+- [ ] **Step 4: 重建 + 全量验证**
+
+```bash
+python3.13 -m pytest tools/tests -q        # 预期 27（24 + 3 新增；若承华锚点红按 Step 1 说明更新为乘龙样例）
+python3.13 tools/build_data.py --kb ~/orca/projects/kb-j3
+git diff --stat data/                       # 只应 talents.json 变；其余 4 表若有漂移则 git checkout -- data/combos.json data/classes.json data/matchups.json data/generic.json
+python3.13 -m pytest tools/tests -q         # 全绿（含真实产物锚点）
+```
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tools/build_data.py tools/tests/test_build_data.py data/talents.json
+git commit -m "fix: filter scoped and junk points from comprehensive talent bucket"
+```
+
+---
+
+### Task 11B: 奇穴内容门禁 · 展示侧（无需截图；与 11A 并行）
+
+> 最终评审量化：单奇穴最多 15 点/union 最长 4031 字、881/3427 点超 160 字、789 点含 `**`/反引号、128 点含裸 URL——`renderCard` 原样插入，自动展开后立即成为内容墙。数据侧截断 + 展示侧清理，同样**识别点亮前必须完成**。
+
+**Files:**
+- Modify: `src-tauri/src/guide.rs`（cap + 截断 + 测试）
+- Modify: `src/ui.ts`（markdown 清理）
+
+- [ ] **Step 1: 写失败测试（guide.rs `mod tests` 追加）**
+
+```rust
+    #[test]
+    fn talent_section_caps_points_and_truncates_long_text() {
+        let mut e = engine_with_talents();
+        {
+            let g = e.talents.get_mut("天策").unwrap();
+            // fixture 已有 1 条短要点；再加 3 短 + 1 长 + 4 短 = 共 9 条，cap=5 只留前 5（含长）。
+            for i in 0..3 {
+                g.talents[0].points.push(Point {
+                    text: format!("第{i}条青阳短要点。"),
+                    source: String::new(),
+                    freshness: String::new(),
+                });
+            }
+            g.talents[0].points.push(Point {
+                text: "长".repeat(300),
+                source: String::new(),
+                freshness: String::new(),
+            });
+            for i in 4..8 {
+                g.talents[0].points.push(Point {
+                    text: format!("第{i}条青阳短要点。"),
+                    source: String::new(),
+                    freshness: String::new(),
+                });
+            }
+        }
+        let card = e.build_with_talents(
+            "冰蓬", &["天策".into()], "未知", &[hit("天策", &["青阳"], 0)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        let ky: Vec<&str> = sec
+            .points
+            .iter()
+            .map(|p| p.text.as_str())
+            .filter(|t| t.contains("青阳"))
+            .collect();
+        assert_eq!(ky.len(), 5, "cap=5：9 条只留前 5");
+        let long = ky.iter().find(|t| t.starts_with("【青阳】长")).expect("长要点在前 5 内且被截断");
+        assert_eq!(long.chars().count(), 161, "前缀+正文截到 160 字再加省略号");
+        assert!(long.ends_with('…'));
+        assert!(ky.iter().any(|t| t.contains("第2条")), "前 5 应含第 2 条");
+        assert!(!ky.iter().any(|t| t.contains("第4条")), "第 4 条起应被 cap 丢弃");
+    }
+```
+
+（顺序推演：bucket 内 = fixture 1 + 第0/1/2条 + 长 + 第4..7条 = 9；`take(5)` = fixture、第0、第1、第2、长。）
+
+- [ ] **Step 2: 确认失败**
+
+Run: `cd src-tauri && cargo test --lib guide`
+Expected: FAIL（`long` find失败或 ky.len() != 5）
+
+- [ ] **Step 3: 实现**
+
+`guide.rs` 常量区（`LABEL_*` 附近）加：
+
+```rust
+/// 单个奇穴在小节内最多展示的要点数（实测 p50=1、max=15；>5 的仅 15 个奇穴）。
+const MAX_POINTS_PER_TALENT: usize = 5;
+/// 单条要点最大字符数（实测 p50=129、p90=256、max=817；>160 的 881/3427）。
+const MAX_POINT_CHARS: usize = 160;
+
+/// 按字符数截断（中文安全），超限加省略号。
+fn truncate_point(text: &str) -> String {
+    if text.chars().count() <= MAX_POINT_CHARS {
+        return text.to_string();
+    }
+    let mut s: String = text.chars().take(MAX_POINT_CHARS).collect();
+    s.push('…');
+    s
+}
+```
+
+`talent_section` 内，前缀处理的 found 循环改为（cap + 截断）：
+
+```rust
+                for p in found.into_iter().take(MAX_POINTS_PER_TALENT) {
+                    let text = if p.text.starts_with(&bracketed) {
+                        p.text.clone()
+                    } else {
+                        format!("{bracketed}{}", p.text)
+                    };
+                    push(
+                        &mut points,
+                        &mut seen,
+                        Point { text: truncate_point(&text), source: p.source.clone(), freshness: p.freshness.clone() },
+                    );
+                }
+```
+
+（只动这一个循环；组头、【暂缺】占位、unknown_slots 行不截断——它们本来就短。）
+
+- [ ] **Step 4: ui.ts 展示层 markdown 清理**
+
+`src/ui.ts` 在 `shortText` 附近加：
+
+```ts
+// 要点正文残留的 markdown（**强调**、`代码`、[链接](url)）在悬浮窗是字面量；
+// 本地 KB 数据，仅做展示层清理，不改抽取口径。
+function cleanPointText(text: string): string {
+  return text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*/g, "")
+    .replace(/`/g, "");
+}
+```
+
+`renderCard` sections 循环里 `${p.text}` 改为 `${cleanPointText(p.text)}`（**只这一处**——quickref 有自己的 shortText，不碰）。
+
+- [ ] **Step 5: 验证 + Commit**
+
+```bash
+cd src-tauri && cargo test        # 87 + 1 新增 = 88 全绿
+cargo clippy --all-targets        # 0
+npx tsc --noEmit                  # 0
+git add src-tauri/src/guide.rs src/ui.ts
+git commit -m "feat: cap talent section length and clean markdown residue"
+```
+
+（11A 与 11B 并行执行：文件零重叠；11B 不跑 pytest、11A 不跑 cargo；git index.lock 冲突等 1-2 秒重试。）
+
+---
+
 ### Task 11: 标定收尾（阻塞：等待用户面板截图）
 
 > **本任务阻塞于外部数据**（spec §10 已记录该限制）。收到 Task 10 请求的截图后按下列步骤执行；截图未到之前跳过本任务，Task 1-10 已构成完整可交付（热键 B 走可读错误路径，热键 A 不受影响）。
