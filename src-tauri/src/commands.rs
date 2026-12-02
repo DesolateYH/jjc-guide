@@ -250,7 +250,7 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
         enemies: enemies.clone(),
         enemy_type: enemy_type.to_string(),
     });
-    *state.talent.lock().unwrap() = TalentState::default();
+    state.talent.lock().unwrap().reset();
     // 空识别（含三槽全部未命中）不缓存并清空旧卡：屏显与推送保持一致，
     // 且不把全【暂缺】或上一局的战报发进真实群。
     if enemies.iter().any(|e| e != "未知") {
@@ -300,7 +300,7 @@ pub fn manual_analyze(
         enemies: enemies.clone(),
         enemy_type: enemy_type.to_string(),
     });
-    *state.talent.lock().unwrap() = TalentState::default();
+    state.talent.lock().unwrap().reset();
     let engine = guide::GuideEngine::load(&state.data_dir);
     let card = engine.build(&own, &enemies, enemy_type);
     *state.last_card.lock().unwrap() = Some(card.clone());   // 并行会话的缓存逻辑，保留
