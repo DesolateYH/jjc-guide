@@ -40,6 +40,15 @@ function shortText(text: string, max = 62): string {
   return first.length > max ? first.slice(0, max - 1) + "…" : first;
 }
 
+// 要点正文残留的 markdown（**强调**、`代码`、[链接](url)）在悬浮窗是字面量；
+// 本地 KB 数据，仅做展示层清理，不改抽取口径。
+function cleanPointText(text: string): string {
+  return text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*/g, "")
+    .replace(/`/g, "");
+}
+
 function skillChips(ref: QuickRef, tag: "catch" | "burst" | "defense"): string {
   const seen = new Set<string>();
   const skills = ref.skills
@@ -520,7 +529,7 @@ export function renderCard(root: HTMLElement, card: any, metrics?: unknown): voi
         }</summary><ul>${(s.points ?? [])
           .map(
             (p: any) =>
-              `<li>${p.text}${
+              `<li>${cleanPointText(p.text)}${
                 p.source
                   ? ` <a href="${p.source}" target="_blank" rel="noopener noreferrer">出处</a>`
                   : ""
