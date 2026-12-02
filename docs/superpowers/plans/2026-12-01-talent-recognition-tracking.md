@@ -59,3 +59,8 @@
 - **Task 7 质量评审 Yes**（79 绿/clippy 0/锁序无嵌套）→ 小修执行中：seq 注释诚实化（等 seq 拦得住、in-flight 下一 seq 靠主线程串行，改 async 需 epoch）、图标库错误加下一步指引、拒绝 assign("未知")、last_card 不刷新注释。记档：async 化、capture 错误文案、阈值边界测试、assign 先消费 pending、epoch 计数器、可测片段抽取、seq 引导（webview reload）、OnceLock 缓存。
 - **Task 8 质量评审 With fixes** → 修复执行中（归属后自动展开长攻略=控制器决策、assignTalent epoch 守卫、trigger-talent-analyze 补 talentScan=null、CSS 死字号、any→类型、aria）。**12 项人工验收清单已存评审报告，Task 11 时与 plan Step 6 合并执行**（含：双击防重、扫描中点归属+热键 A 的竞态、0/9 全未知、字体缩放、热键配置回归、macOS 录屏拒绝）。
 - **Task 6 第二份质量评审 With fixes（真 bug）**：section 级 seen 吞掉第二个敌人的【未知槽位】行（隔离实测复现）+ contains→starts_with + 变异证明的测试缺口（前缀格式分支、==1 分支、多心法 fixture、损坏 talents.json）→ **等覆盖补强任务完成后派修复轮**（同文件防冲突）。跨任务记档：单奇穴最多 17 条/4031 字的展示截断（最终评审决策点）。
+
+### Task 6 第三份质量评审（Yes）+ Task 11 数据门禁
+- 第三评审（隔离 worktree，75 绿/clippy 0/变异实测）：Yes。**Task 11 硬门禁（数据契约）**：`综合` 桶实为全库名字索引——530/1001 名不在任何心法桶、367/1450 条正文以「门派·心法」开头、名字含碎片（选择/层数与数/代码/推荐）→ 真实输出出现「毒经分组挂花间内容」「奶毒分组挂冰心内容」。**Task 11 必须：净化综合桶（只留心法无关条目或加适用心法过滤）+ 数据测试断言（正文不以门派标签开头、名字非句子碎片），否则特性带错内容上线。**
+- 合并到 Task 6 修复轮的项（等覆盖补强完成后执行，同文件防冲突）：① section 级 seen → 按组作用域（第二份评审真 bug：吞第二个敌人的【未知槽位】行）② contains→starts_with（归属标记）③ 多心法双未知槽 fixture 测试 ④ 损坏 talents.json 测试 ⑤ load 解析失败 eprintln（两份评审同提）⑥ talent_points doc「先…再…」→「并集（心法桶在前）」⑦ 空组头防御注释。
+- 记档 Minor：跨桶同文本去重测试、幻影类排序测试（unwrap_or(0) 变异全绿）、Point::plain helper、小节长度上限（3敌×4奇穴≈30点压首屏——与「展示截断」合并为最终评审 UX 决策点）、去重键是否改 (奇穴名,text)（明教共享句有意为之，知道即可）。
