@@ -145,9 +145,15 @@ pub fn set_config(
         if cfg.napcat.enabled {
             let _ = gs.unregister(old.napcat.push_hotkey.as_str());
             if let Err(e) = gs.register(cfg.napcat.push_hotkey.as_str()) {
-                // 回滚：恢复旧推送热键，保证失败后原有热键仍可用。
-                let _ = gs.register(old.napcat.push_hotkey.as_str());
-                return Err(format!("推送热键注册失败：{e}；已保留旧热键"));
+                let push_changed = cfg.napcat.enabled != old.napcat.enabled
+                    || cfg.napcat.push_hotkey != old.napcat.push_hotkey;
+                if push_changed {
+                    // 回滚：恢复旧推送热键，保证失败后原有热键仍可用。
+                    let _ = gs.register(old.napcat.push_hotkey.as_str());
+                    return Err(format!("推送热键注册失败：{e}；已保留旧热键"));
+                }
+                // 纯重试失败（键仍被占用）不阻断无关保存；热键状态可经 hotkey_status/启动日志排查。
+                eprintln!("[jjc-guide] 推送热键 {} 重试注册失败：{e}", cfg.napcat.push_hotkey);
             }
         } else {
             let _ = gs.unregister(old.napcat.push_hotkey.as_str());
@@ -304,7 +310,7 @@ pub fn manual_analyze(
     state.talent.lock().unwrap().reset();
     let engine = guide::GuideEngine::load(&state.data_dir);
     let card = engine.build(&own, &enemies, enemy_type);
-    *state.last_card.lock().unwrap() = Some(card.clone());   // 并行会话的缓存逻辑，保留
+    *state.last_card.lock().unwrap() = Some(card.clone());
     Ok(card)
 }
 
