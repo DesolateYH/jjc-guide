@@ -225,6 +225,106 @@ def _parse_class_md(md: str):
         points[bucket].append({"text": text, "source": _class_source(ln, src), "freshness": freshness})
     return points, skipped
 
+# --- 奇穴应对提取（全库扫描，spec §4）---
+
+TALENT_META_TAGS = {
+    "资料", "资料明确说明", "推断", "来源", "暂缺", "原文",
+    "苍生赛季", "旧赛季需复核", "严格补提取", "资料·旧版层号",
+}
+TALENT_BRACKET_RE = re.compile(r"【([一-龥]{2,6})】")
+# 奇穴X 模式：排除「奇穴名称/奇穴码/奇穴切换」等非奇穴名后缀，避免吞进句子碎片。
+TALENT_QIXUE_RE = re.compile(r"奇穴(?!名|码|切|面|板)([一-龥]{2,4})")
+# 没点/不点/未点 后紧跟奇穴名：惰性匹配 + 时/标点/行尾前瞻，避免吞掉后文。
+TALENT_COND_NAME_RE = re.compile(r"(?:没点|未点|不点)([一-龥]{2,4}?)(?=时|，|,|。|、|）|\)|$)")
+TALENT_COND_KW_RE = re.compile(r"没点|未点|不点|点了|点了解控")
+# 己方视角/切换建议/奇穴码表等句子已在 matchups/combos 或非本表用途（spec §4 防误伤）。
+TALENT_BLACKLIST_RE = re.compile(r"己方|我们|我方|建议切换|切换提示|切换指南|切法见|奇穴码|速查")
+# 只扫列表项：`- `、`* `、`1.`、引用 `>`；标题/表格/正文段落不参与。
+TALENT_LIST_RE = re.compile(r"^\s*(?:[-*]|\d+[.)]|>)\s+(.+)$")
+# 生成物/元数据目录不参与扫描。
+TALENT_SKIP_DIRS = {"site", "site-assets", ".site-docs", ".subtitles", ".git", "scripts", "docs", "__pycache__"}
+
+
+def _talent_names(body: str):
+    """从一行正文里抽奇穴名：【】内、奇穴X、没点X 三种模式，去元标记、保序去重。"""
+    names = []
+    for rx in (TALENT_BRACKET_RE, TALENT_QIXUE_RE, TALENT_COND_NAME_RE):
+        for m in rx.finditer(body):
+            n = m.group(1)
+            if n not in TALENT_META_TAGS and n not in names:
+                names.append(n)
+    return names
+
+
+def extract_talent_points(lines, src_table):
+    """扫描一个文件的行，返回 {奇穴名: [Point...]}。
+
+    入表条件（二选一）：条件式（没点/不点/点了…）或描述式（当前标题或本行含「奇穴」）。
+    列表行 + 不在黑名单 + 抽得到奇穴名，三者同时满足才入表。
+    """
+    out = {}
+    heading = ""
+    for ln in lines:
+        hm = CLASS_HEADING_RE.match(ln)
+        if hm:
+            heading = hm.group(2)
+            continue
+        if TALENT_BLACKLIST_RE.search(ln):
+            continue
+        item = TALENT_LIST_RE.match(ln)
+        if not item:
+            continue
+        body = item.group(1)
+        names = _talent_names(body)
+        if not names:
+            continue
+        is_cond = bool(TALENT_COND_KW_RE.search(body))
+        is_desc = "奇穴" in heading or "奇穴" in body
+        if not (is_cond or is_desc):
+            continue
+        text = _clean_class_text(body)
+        if not text:
+            continue
+        point = {
+            "text": text,
+            "source": _class_source(ln, src_table),
+            "freshness": _freshness(text),
+        }
+        for n in names:
+            out.setdefault(n, []).append(point)
+    return out
+
+
+def parse_talents(kb: str):
+    """全库扫描 -> {心法: {"talents": [{name, points}]}}。
+
+    归属：02/03/04 职业目录（非 00- 开头）按文件名归心法，其余归「综合」，
+    查询时「综合」对所有心法生效（spec §4）。
+    """
+    out = {}
+    for root, dirs, files in os.walk(kb):
+        dirs[:] = sorted(d for d in dirs if d not in TALENT_SKIP_DIRS)
+        for fn in sorted(files):
+            if not fn.lower().endswith(".md"):
+                continue
+            rel = os.path.relpath(os.path.join(root, fn), kb)
+            top = rel.split(os.sep)[0]
+            stem = os.path.splitext(fn)[0]
+            cls = stem if (top in CLASS_DIRS and not fn.startswith("00-")) else "综合"
+            with open(os.path.join(root, fn), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            src = _parse_source_table(lines)
+            for name, pts in extract_talent_points(lines, src).items():
+                bucket = out.setdefault(cls, {"talents": []})
+                entry = next((e for e in bucket["talents"] if e["name"] == name), None)
+                if entry is None:
+                    entry = {"name": name, "points": []}
+                    bucket["talents"].append(entry)
+                seen = {p["text"] for p in entry["points"]}
+                entry["points"].extend(p for p in pts if p["text"] not in seen)
+    return out
+
+
 def parse_classes(kb: str):
     classes = {}
     skipped_total = 0
@@ -272,6 +372,7 @@ def main(argv=None):
         combos = parse_combos(match_md)
         matchups = parse_matchups(match_md)
         classes = parse_classes(kb)
+        talents = parse_talents(kb)
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
         print(f"hint: 设置环境变量 {KB_ENV} 或传入 --kb <path>；默认路径：{DEFAULT_KB}", file=sys.stderr)
@@ -283,11 +384,12 @@ def main(argv=None):
         "heal_reduction_rules": ["同一目标同一时间同种减疗只存一种，取高值；普通/额外减疗异类可共存（本赛季规则）"],
         "four_dimensions": ["控制、生存、压制、爆发缺一不可；以小博大，用小爆发换对方大技能"],
     }
-    for name, obj in [("combos", combos), ("classes", classes), ("matchups", matchups), ("generic", generic)]:
+    for name, obj in [("combos", combos), ("classes", classes), ("matchups", matchups), ("talents", talents), ("generic", generic)]:
         with open(os.path.join(OUT, f"{name}.json"), "w", encoding="utf-8") as f:
             json.dump(obj, f, ensure_ascii=False, indent=2)
     non_empty = sum(1 for c in classes.values() if any(c[b] for b, _ in CLASS_BUCKETS))
-    print(f"wrote 4 tables: combos={len(combos)} classes={len(classes)} matchups={len(matchups)}")
+    talent_count = sum(len(v["talents"]) for v in talents.values())
+    print(f"wrote 5 tables: combos={len(combos)} classes={len(classes)} matchups={len(matchups)} talents={len(talents)} classes/{talent_count} entries")
     print(f"classes with non-empty content: {non_empty}/{len(classes)}")
     if non_empty == 0:
         print("warning: all class point arrays are empty; check KB headings and point formats", file=sys.stderr)

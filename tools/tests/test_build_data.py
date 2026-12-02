@@ -264,3 +264,72 @@ def test_class_name_comes_from_filename_stem(tmp_path):
 
     assert list(classes) == ["测试心法"]
     assert classes["测试心法"]["name"] == "测试心法"
+
+
+SAMPLE_TALENTS = """# 冰心
+| 编号 | 来源 | URL |
+| S1 | 某文章 | https://example.com/s1 |
+
+## 关键抓点
+- 没点承华时要么带免控/减伤，要么解掉剑气防抓死。【来源S1】
+
+## 奇穴配置
+- 【御龙】（第二重）：亢龙内力需求降到 30%。【来源S1】
+- 【资料明确说明】这是一句不应产生奇穴名的描述。
+- 己方建议切换：把第 5 层换成玉骨。【来源S1】
+- 具体切法见 05-奇穴切换指南.md。
+"""
+
+def test_talent_conditional_sentence_extracted():
+    out = build_data.extract_talent_points(SAMPLE_TALENTS.splitlines(), build_data._parse_source_table(SAMPLE_TALENTS.splitlines()))
+    assert "承华" in out
+    p = out["承华"][0]
+    assert "没点承华时" in p["text"]
+    assert p["source"] == "https://example.com/s1"
+    assert p["freshness"]
+
+def test_talent_descriptive_under_qixue_heading():
+    src = build_data._parse_source_table(SAMPLE_TALENTS.splitlines())
+    out = build_data.extract_talent_points(SAMPLE_TALENTS.splitlines(), src)
+    assert "御龙" in out
+    assert "亢龙内力需求" in out["御龙"][0]["text"]
+
+def test_talent_blacklist_and_meta_tags():
+    src = build_data._parse_source_table(SAMPLE_TALENTS.splitlines())
+    out = build_data.extract_talent_points(SAMPLE_TALENTS.splitlines(), src)
+    # 「己方建议切换」「切换指南」主语行不入表；元标记不是奇穴名。
+    assert "玉骨" not in out
+    assert "资料明确说明" not in out
+    assert "切换指南" not in out
+
+def test_talent_class_attribution(tmp_path):
+    # 职业文件归心法，其余目录归「综合」；00- 开头文件与非 02/03/04 目录同归「综合」。
+    kb = tmp_path / "kb"
+    (kb / "02-近战职业").mkdir(parents=True)
+    (kb / "06-组合打法").mkdir()
+    (kb / "02-近战职业" / "天策.md").write_text(
+        "- 没点青阳时灭没有免控。\n", encoding="utf-8")
+    (kb / "06-组合打法" / "某组合.md").write_text(
+        "- 不点乘龙时绝不能提前拆伞。\n", encoding="utf-8")
+    out = build_data.parse_talents(str(kb))
+    assert "天策" in out and any(e["name"] == "青阳" for e in out["天策"]["talents"])
+    assert "综合" in out and any(e["name"] == "乘龙" for e in out["综合"]["talents"])
+    assert all("talents" in v for v in out.values())
+
+def test_talents_json_artifact():
+    # 构建产物结构回归：字段齐全、非空（Task 5 Step 5 生成后生效）。
+    import json, os
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "data", "talents.json")
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    assert data, "talents.json 不应为空"
+    total = 0
+    for class_name, bucket in data.items():
+        assert class_name and isinstance(bucket["talents"], list)
+        for entry in bucket["talents"]:
+            assert entry["name"]
+            assert entry["points"], f"{class_name}/{entry['name']} 不应有空 points"
+            for p in entry["points"]:
+                assert "text" in p and "source" in p and "freshness" in p
+                total += 1
+    assert total >= 1
