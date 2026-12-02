@@ -292,7 +292,16 @@ export function renderPicker(
   cfg: any,
   all: string[],
   onChange: (own: string, enemies: string[]) => void | Promise<void>,
-  onHotkey: (field: "hotkey" | "talent_hotkey", value: string) => Promise<void>
+  onHotkey: (
+    field: "hotkey" | "talent_hotkey" | "push_hotkey",
+    value: string
+  ) => Promise<void>,
+  onNapcat: (patch: {
+    url?: string;
+    token?: string;
+    group_id?: number;
+    enabled?: boolean;
+  }) => Promise<void>
 ): void {
   const ownValue: string =
     typeof cfg?.own_combo === "string" && OWN_COMBOS.includes(cfg.own_combo) ? cfg.own_combo : "";
@@ -319,6 +328,12 @@ export function renderPicker(
     <div class="row"><label>敌方心法</label><div class="slots">${slots}</div></div>
     <div class="row"><label>阵容热键</label><input class="hotkey-input" data-field="hotkey" readonly value="${escapeHtml(cfg?.hotkey ?? "Ctrl+Shift+G")}" /></div>
     <div class="row"><label>奇穴热键</label><input class="hotkey-input" data-field="talent_hotkey" readonly value="${escapeHtml(cfg?.talent_hotkey ?? "Ctrl+Shift+T")}" /></div>
+    <div class="settings-divider">NapCat 推送</div>
+    <div class="row"><label for="napcat-url">API 地址</label><input id="napcat-url" class="napcat-input" type="text" /></div>
+    <div class="row"><label for="napcat-token">Token</label><input id="napcat-token" class="napcat-input" type="password" /></div>
+    <div class="row"><label for="napcat-group">群号</label><input id="napcat-group" class="napcat-input" type="text" inputmode="numeric" /></div>
+    <div class="row"><label>推送热键</label><input class="hotkey-input" data-field="push_hotkey" readonly value="${escapeHtml(cfg?.napcat?.push_hotkey ?? "Ctrl+Shift+H")}" /></div>
+    <div class="row"><label for="napcat-enabled">启用推送</label><input id="napcat-enabled" class="napcat-check" type="checkbox" /></div>
     <div class="picker-note">阵容类型由三个心法自动推断。点击热键框后按下新组合键（至少一个修饰键），注册失败会回滚。</div>
     <div class="picker-foot"><span id="picker-hint" class="hint" role="status" aria-live="polite" hidden></span><span class="auto-apply">选择后自动生效</span></div>`;
   root.appendChild(bar);
@@ -332,6 +347,33 @@ export function renderPicker(
     hint.textContent = message;
     hint.hidden = false;
   };
+
+  // NapCat 推送配置预填
+  const n = cfg?.napcat ?? {};
+  const urlInput = bar.querySelector<HTMLInputElement>("#napcat-url")!;
+  const tokenInput = bar.querySelector<HTMLInputElement>("#napcat-token")!;
+  const groupInput = bar.querySelector<HTMLInputElement>("#napcat-group")!;
+  const enabledInput = bar.querySelector<HTMLInputElement>("#napcat-enabled")!;
+  urlInput.value = n.url ?? "";
+  tokenInput.value = n.token ?? "";
+  groupInput.value = n.group_id ? String(n.group_id) : "";
+  enabledInput.checked = n.enabled !== false;
+
+  // 变更即保存；失败经 hint 显示并保持输入框现值（下次保存可重试）。
+  const saveNapcat = async (patch: Parameters<typeof onNapcat>[0]): Promise<void> => {
+    try {
+      await onNapcat(patch);
+      clearHint();
+    } catch (e) {
+      showHint("保存失败：" + String(e));
+    }
+  };
+  urlInput.addEventListener("change", () => void saveNapcat({ url: urlInput.value.trim() }));
+  tokenInput.addEventListener("change", () => void saveNapcat({ token: tokenInput.value.trim() }));
+  groupInput.addEventListener("change", () =>
+    void saveNapcat({ group_id: Number(groupInput.value.trim()) || 0 })
+  );
+  enabledInput.addEventListener("change", () => void saveNapcat({ enabled: enabledInput.checked }));
 
   let lastApplied = "";
   const applyNow = (): void => {
@@ -369,7 +411,7 @@ export function renderPicker(
       if (e.key === "Tab" || e.key === "Escape") return; // 放行焦点遍历/退出
       e.preventDefault();
       const field = input.dataset.field;
-      if (field !== "hotkey" && field !== "talent_hotkey") return; // 未知名字段静默忽略
+      if (field !== "hotkey" && field !== "talent_hotkey" && field !== "push_hotkey") return; // 未知名字段静默忽略
       const combo = comboFromEvent(e);
       if (!combo) {
         // 修饰键单独按下时静默（组合还没按完）；其余按键才提示，避免 aria-live 逐键朗读噪声。

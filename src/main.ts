@@ -75,7 +75,7 @@ function renderCurrent(): void {
 
 // 在对应热键输入框下方维护一行 picker-note 状态提示；text 为空则隐藏
 // （保留节点，非移除，避免下次刷新反复重建 DOM），非空时以 is-warn 高亮。
-function showHotkeyNote(field: "hotkey" | "talent_hotkey", text: string): void {
+function showHotkeyNote(field: "hotkey" | "talent_hotkey" | "push_hotkey", text: string): void {
   const input = document.querySelector<HTMLInputElement>(
     `#picker .hotkey-input[data-field="${field}"]`
   );
@@ -210,11 +210,25 @@ const pushBtn = root.querySelector<HTMLButtonElement>("#push")!;
         cardRoot().textContent = "错误：" + String(e);
       }
     },
-    async (field: "hotkey" | "talent_hotkey", value: string) => {
-      const next = { ...cfg, [field]: value };
-      await invoke("set_config", { cfg: next }); // 注册失败时 reject，由 ui 回滚
+    async (field: "hotkey" | "talent_hotkey" | "push_hotkey", value: string) => {
+      const next =
+        field === "push_hotkey"
+          ? { ...cfg, napcat: { ...cfg.napcat, push_hotkey: value } }
+          : { ...cfg, [field]: value };
+      await invoke("set_config", { cfg: next }); // 注册/校验失败时 reject，由 ui 回滚
       Object.assign(cfg, next); // 成功后同步本地快照，避免后续 set_config 写回旧热键
       await refreshHotkeyStatus(); // 保存后重新查询，刷新未生效提示
+    },
+    async (patch: {
+      url?: string;
+      token?: string;
+      group_id?: number;
+      enabled?: boolean;
+    }) => {
+      const next = { ...cfg, napcat: { ...cfg.napcat, ...patch } };
+      await invoke("set_config", { cfg: next }); // 热键非法/冲突等失败 reject
+      cfg = next;
+      pushBtn.hidden = !cfg?.napcat?.enabled; // 启用状态变化即时控按钮显隐
     }
   );
 
