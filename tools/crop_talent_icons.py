@@ -5,6 +5,9 @@
     python3 tools/crop_talent_icons.py --shot panel_1920x1080.png --class 天策 \
         --rects "800,300,36,36;844,300,36,36" --names "青阳,破重围"
 
+注意：模板尺寸不得大于运行时槽位（talent_profiles 标定的矩形）。识别器会静默跳过
+大于槽位的模板——那将导致全部槽位「未识别」且没有任何日志指向尺寸问题。
+
 产物：data/talent_icons/<心法>/<奇穴名>.png + talent_icons.json（id/name/file）。
 json 按心法合并：同心法重裁替换其条目，其他心法保留。
 """
@@ -21,6 +24,10 @@ def crop_panel(shot_path, rects, names, class_name, out_dir):
         raise ValueError(f"槽位数 {len(rects)} 与奇穴名数 {len(names)} 不一致")
     if not class_name:
         raise ValueError("class_name 不能为空")
+    if any(sep in class_name for sep in ("/", "\\", "..")):
+        raise ValueError(f"class_name 含路径分隔符：{class_name}")
+    if len(set(names)) != len(names):
+        raise ValueError(f"奇穴名重复：{names}")
     img = Image.open(shot_path).convert("RGBA")
     entries = []
     for (x, y, w, h), name in zip(rects, names):
@@ -31,6 +38,8 @@ def crop_panel(shot_path, rects, names, class_name, out_dir):
         name = name.strip()
         if not name:
             raise ValueError("奇穴名不能为空")
+        if any(sep in name for sep in ("/", "\\", "..")):
+            raise ValueError(f"奇穴名含路径分隔符：{name}")
         crop = img.crop((x, y, x + w, y + h))
         rel = f"{class_name}/{name}.png"
         os.makedirs(os.path.join(out_dir, class_name), exist_ok=True)
