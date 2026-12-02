@@ -931,6 +931,22 @@ git commit -m "feat: last analysis state and talent scan/assign lifecycle"
 
 （注：初始 `last_seq = 0`，前端首个 seq 为 1（`++talentSeq`），`1 <= 0` 不成立 → 正常接受。）
 
+**8a′. 接线（复审阻断项——只写方法体不接调用点，上面的不变式在生产上是假的）：**
+
+`analyze` 与 `manual_analyze` 中现有的两行
+
+```rust
+    *state.talent.lock().unwrap() = TalentState::default();
+```
+
+**替换为**：
+
+```rust
+    state.talent.lock().unwrap().reset();
+```
+
+（两处都要。非测试代码里不允许再出现 `TalentState::default()`——验收 grep：`grep -n "TalentState::default()" src-tauri/src/commands.rs` 只应命中 `mod tests` 区域。）
+
 **8b. 测试调整与新增**（`stale_scan_is_dropped` 加等 seq 断言；`reset_clears_everything` 改语义；新增 2 个）：
 
 ```rust
