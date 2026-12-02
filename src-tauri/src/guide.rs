@@ -88,6 +88,7 @@ pub struct GuideEngine {
     pub classes: HashMap<String, ClassGuide>,
     pub matchups: Vec<MatchupGuide>,
     pub generic: GenericGuide,
+    pub talents: HashMap<String, TalentGuide>,
 }
 
 impl GuideEngine {
@@ -98,11 +99,130 @@ impl GuideEngine {
         let classes: HashMap<String, ClassGuide> = serde_json::from_str(&rd("classes.json")).unwrap_or_default();
         let matchups: Vec<MatchupGuide> = serde_json::from_str(&rd("matchups.json")).unwrap_or_default();
         let generic: GenericGuide = serde_json::from_str(&rd("generic.json")).unwrap_or_default();
-        Self { combos, classes, matchups, generic }
+        // talents.json 缺失或损坏时静默降级为空表（spec §8）。
+        let talents: HashMap<String, TalentGuide> =
+            std::fs::read_to_string(PathBuf::from(data_dir).join("talents.json"))
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or_default();
+        Self { combos, classes, matchups, generic, talents }
     }
 
     /// 分层：命中成套组合且敌方类型有对应 matchup -> 成套；否则拼装。
     pub fn build(&self, own: &str, enemies: &[String], enemy_type: &str) -> GuideCard {
+        self.build_with_talents(own, enemies, enemy_type, &[])
+    }
+
+    /// 在 build 基础上把「对方奇穴针对性应对」小节插到最前（spec §6）。
+    /// hits 的入参顺序不作保证（assigned 是 retain+push 的「重归属移到末尾」序，
+    /// Task 4 测试已固化该序）——**生成小节前按 `enemies` 参数顺序重排 hits**，
+    /// 使归属纠正动作不改变攻略卡的分组先后（质量评审 Task 4 Rec #4）。
+    /// hits 为空时与 build 完全一致。
+    pub fn build_with_talents(
+        &self,
+        own: &str,
+        enemies: &[String],
+        enemy_type: &str,
+        hits: &[TalentHit],
+    ) -> GuideCard {
+        let mut card = self.build_inner(own, enemies, enemy_type);
+        if hits.is_empty() {
+            return card;
+        }
+        // 按 enemies 顺序重排（稳定排序；不在 enemies 中的防御性地排到末尾）。
+        let mut ordered = hits.to_vec();
+        ordered.sort_by_key(|h| {
+            enemies.iter().position(|e| *e == h.class).unwrap_or(usize::MAX)
+        });
+        let section = self.talent_section(&ordered);
+        if !section.points.is_empty() {
+            card.sections.insert(0, section);
+        }
+        card
+    }
+
+    /// 查询一个心法下某个奇穴的应对要点：先查心法桶，再查「综合」桶（对所有心法生效）。
+    /// 缺失返回空 vec，由调用方降级为【暂缺】。
+    pub fn talent_points(&self, class_name: &str, talent_name: &str) -> Vec<Point> {
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        for key in [class_name, "综合"] {
+            if let Some(guide) = self.talents.get(key) {
+                if let Some(entry) = guide.talents.iter().find(|e| e.name == talent_name) {
+                    for p in &entry.points {
+                        if seen.insert(p.text.clone()) {
+                            out.push(p.clone());
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn talent_section(&self, hits: &[TalentHit]) -> GuideSection {
+        fn push(points: &mut Vec<Point>, seen: &mut HashSet<String>, p: Point) {
+            if seen.insert(p.text.clone()) {
+                points.push(p);
+            }
+        }
+        let mut points: Vec<Point> = Vec::new();
+        let mut seen: HashSet<String> = HashSet::new();
+        for hit in hits {
+            push(
+                &mut points,
+                &mut seen,
+                Point {
+                    text: format!("对 {} 的奇穴应对：", hit.class),
+                    source: String::new(),
+                    freshness: String::new(),
+                },
+            );
+            for name in &hit.talents {
+                let bracketed = format!("【{name}】");
+                let found = self.talent_points(&hit.class, name);
+                if found.is_empty() {
+                    push(
+                        &mut points,
+                        &mut seen,
+                        Point {
+                            text: format!("{bracketed}：【暂缺】KB 无该奇穴应对条目"),
+                            source: String::new(),
+                            freshness: String::new(),
+                        },
+                    );
+                    continue;
+                }
+                for p in found {
+                    let text = if p.text.contains(&bracketed) {
+                        p.text.clone()
+                    } else {
+                        format!("{bracketed}{}", p.text)
+                    };
+                    push(
+                        &mut points,
+                        &mut seen,
+                        Point { text, source: p.source.clone(), freshness: p.freshness.clone() },
+                    );
+                }
+            }
+            if hit.unknown_slots > 0 {
+                let text = if hit.unknown_slots == 1 {
+                    "【未知槽位】：识别未命中 → 该层应对【暂缺】".to_string()
+                } else {
+                    format!("【未知槽位】×{}：识别未命中 → 该层应对【暂缺】", hit.unknown_slots)
+                };
+                push(
+                    &mut points,
+                    &mut seen,
+                    Point { text, source: String::new(), freshness: String::new() },
+                );
+            }
+        }
+        GuideSection { title: "对方奇穴针对性应对".into(), points }
+    }
+
+    fn build_inner(&self, own: &str, enemies: &[String], enemy_type: &str) -> GuideCard {
         let has_combo = self.combos.contains_key(own);
         let has_matchup = self.matchups.iter().any(|m| m.own_combo == own && m.enemy_type == enemy_type);
         if has_combo && has_matchup {
@@ -179,6 +299,7 @@ mod tests {
                 heal_reduction_rules: vec!["减疗内容".into()],
                 four_dimensions: vec!["控制生存压制爆发".into()],
             },
+            talents: HashMap::new(),
         }
     }
 
@@ -319,5 +440,172 @@ mod tests {
         e.generic = GenericGuide::default();
         let card = e.build("冰蓬", &["天策".into()], "未知");
         assert!(!card.sections.iter().any(|s| s.title == "通用框架"));
+    }
+
+    fn engine_with_talents() -> GuideEngine {
+        let mut e = engine();
+        e.talents.insert(
+            "天策".into(),
+            TalentGuide {
+                talents: vec![TalentEntry {
+                    name: "青阳".into(),
+                    points: vec![Point {
+                        text: "灭在奇穴【青阳】支持下有 5s 免控。".into(),
+                        source: "https://example.com/q".into(),
+                        freshness: "苍生赛季".into(),
+                    }],
+                }],
+            },
+        );
+        e.talents.insert(
+            "综合".into(),
+            TalentGuide {
+                talents: vec![TalentEntry {
+                    name: "承华".into(),
+                    points: vec![pt("没点承华时要么带免控要么解掉剑气")],
+                }],
+            },
+        );
+        e
+    }
+
+    fn hit(class: &str, talents: &[&str], unknown: usize) -> TalentHit {
+        TalentHit {
+            class: class.into(),
+            talents: talents.iter().map(|s| s.to_string()).collect(),
+            unknown_slots: unknown,
+        }
+    }
+
+    #[test]
+    fn talent_hits_reorder_follows_enemies_not_assignment() {
+        // 传入顺序与 enemies 相反（模拟「重归属移到 assigned 末尾」后的乱序 hits）：
+        // 小节分组仍须按 enemies 顺序（质量评审 Task 4 Rec #4）。
+        let e = engine_with_talents();
+        let hits = vec![
+            hit("藏剑", &["探梅"], 0),   // 故意先传 enemies 里靠后的
+            hit("天策", &["青阳"], 0),
+        ];
+        let card = e.build_with_talents("策藏", &["天策".into(), "藏剑".into()], "未知", &hits);
+        let sec = section(&card, "对方奇穴针对性应对");
+        let texts: Vec<&str> = sec.points.iter().map(|p| p.text.as_str()).collect();
+        let tian = texts.iter().position(|t| *t == "对 天策 的奇穴应对：").expect("天策组头");
+        let cang = texts.iter().position(|t| *t == "对 藏剑 的奇穴应对：").expect("藏剑组头");
+        assert!(tian < cang, "分组必须按 enemies 顺序：天策({tian}) 应先于藏剑({cang})");
+    }
+
+    #[test]
+    fn talent_section_inserted_first_in_both_tiers() {
+        // 成套路径
+        let card = engine_with_talents().build_with_talents(
+            "策藏",
+            &["天策".into()],
+            "双近战菜刀",
+            &[hit("天策", &["青阳"], 0)],
+        );
+        assert_eq!(card.tier, "成套攻略");
+        assert_eq!(card.sections[0].title, "对方奇穴针对性应对");
+        assert_eq!(card.sections[1].title, "组合定位", "原 sections 顺序不得被打乱");
+
+        // 通用拼装路径
+        let card = engine_with_talents().build_with_talents(
+            "冰蓬",
+            &["天策".into()],
+            "未知",
+            &[hit("天策", &["青阳"], 0)],
+        );
+        assert_eq!(card.sections[0].title, "对方奇穴针对性应对");
+        assert_eq!(card.sections[1].title, "对 天策 的抓点/克制");
+    }
+
+    #[test]
+    fn no_hits_means_no_talent_section() {
+        // 从未按过热键 B：行为与现状完全一致（spec §6）。
+        let with_empty = engine_with_talents().build_with_talents(
+            "策藏", &["天策".into()], "双近战菜刀", &[],
+        );
+        let plain = engine_with_talents().build("策藏", &["天策".into()], "双近战菜刀");
+        assert_eq!(with_empty.sections.len(), plain.sections.len());
+        assert!(!with_empty.sections.iter().any(|s| s.title == "对方奇穴针对性应对"));
+        assert!(!engine().build("策藏", &["天策".into()], "双近战菜刀")
+            .sections
+            .iter()
+            .any(|s| s.title == "对方奇穴针对性应对"));
+    }
+
+    #[test]
+    fn talent_section_content_and_placeholders() {
+        let card = engine_with_talents().build_with_talents(
+            "冰蓬",
+            &["天策".into()],
+            "未知",
+            &[hit("天策", &["青阳", "无此奇穴"], 2)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        let texts: Vec<&str> = sec.points.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(texts[0], "对 天策 的奇穴应对：");
+        // KB 里已含【青阳】的原文不重复加前缀，出处/时效原样保留。
+        let ky = sec.points.iter().find(|p| p.text.contains("青阳")).unwrap();
+        assert_eq!(ky.text, "灭在奇穴【青阳】支持下有 5s 免控。");
+        assert_eq!(ky.source, "https://example.com/q");
+        assert_eq!(ky.freshness, "苍生赛季");
+        // 无 KB 条目：保留奇穴名 + 【暂缺】（spec §6）。
+        assert!(texts.iter().any(|t| t.contains("【无此奇穴】") && t.contains("【暂缺】")));
+        // 未命中槽：占位一条，多槽合并计数。
+        assert!(texts.iter().any(|t| t.contains("【未知槽位】") && t.contains("×2")));
+        assert!(texts.iter().any(|t| t.contains("【暂缺】")));
+    }
+
+    #[test]
+    fn talent_points_falls_back_to_comprehensive_bucket() {
+        let e = engine_with_talents();
+        // 「综合」桶对任意心法生效（spec §4）。
+        let pts = e.talent_points("冰心", "承华");
+        assert_eq!(pts.len(), 1);
+        assert!(pts[0].text.contains("没点承华"));
+        // 缺失静默降级，不报错。
+        assert!(e.talent_points("天策", "不存在的奇穴").is_empty());
+        assert!(GuideEngine { talents: HashMap::new(), ..engine() }
+            .talent_points("天策", "青阳")
+            .is_empty());
+    }
+
+    #[test]
+    fn talent_section_dedupes_same_text() {
+        let mut e = engine_with_talents();
+        {
+            let g = e.talents.get_mut("天策").unwrap();
+            g.talents[0].points.push(Point {
+                text: "灭在奇穴【青阳】支持下有 5s 免控。".into(),
+                source: "https://other".into(),
+                freshness: "旧赛季需复核".into(),
+            });
+        }
+        let card = e.build_with_talents(
+            "冰蓬", &["天策".into()], "未知",
+            &[hit("天策", &["青阳", "青阳"], 0)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        let count = sec.points.iter().filter(|p| p.text.contains("青阳")).count();
+        assert_eq!(count, 1, "同文本只保留一次（沿用 add_labelled_point 去重语义）");
+    }
+
+    #[test]
+    fn talents_json_missing_load_degrades() {
+        // talents.json 缺失：load 不 panic，talents 为空（spec §8）。
+        let dir = std::env::temp_dir().join(format!("jjc-no-talents-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["combos.json", "classes.json", "matchups.json", "generic.json"] {
+            std::fs::write(dir.join(f), "{}").unwrap();
+        }
+        let e = GuideEngine::load(dir.to_str().unwrap());
+        assert!(e.talents.is_empty());
+        let card = e.build_with_talents(
+            "冰蓬", &["天策".into()], "未知",
+            &[hit("天策", &["青阳"], 0)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        assert!(sec.points.iter().any(|p| p.text.contains("【暂缺】")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
