@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./overlay.css";
-import { renderCard, renderPicker, whenClassIconsReady } from "./ui";
+import { renderCard, renderPicker, whenClassIconsReady, pendingNapcatSave } from "./ui";
 
 const root = document.getElementById("app")!;
 // 同步建立外壳：拖动条 + 折叠按钮常驻，选择器在上、攻略卡在下。
@@ -261,6 +261,7 @@ pushBtn.addEventListener("click", async () => {
   const old = pushBtn.textContent;
   pushBtn.textContent = "…";
   try {
+    await pendingNapcatSave; // 等进行中的配置保存落盘，避免推送读到旧配置
     await invoke("push_message");
     showPushStatus("✓ 已发送到群", 2000);
   } catch (e) {

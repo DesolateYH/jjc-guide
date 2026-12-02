@@ -32,6 +32,9 @@ type QuickRef = {
 
 const QUICKREF = quickrefData as Record<string, QuickRef>;
 
+// 最近一次 NapCat 配置保存；推按钮先等它落盘再发送，避免读到旧配置。
+export let pendingNapcatSave: Promise<void> = Promise.resolve();
+
 function shortText(text: string, max = 62): string {
   const first = (text ?? "").split(/[；。]/)[0].trim();
   return first.length > max ? first.slice(0, max - 1) + "…" : first;
@@ -361,18 +364,26 @@ export function renderPicker(
 
   // 变更即保存；失败经 hint 显示并保持输入框现值（下次保存可重试）。
   const saveNapcat = async (patch: Parameters<typeof onNapcat>[0]): Promise<void> => {
-    try {
-      await onNapcat(patch);
-      clearHint();
-    } catch (e) {
-      showHint("保存失败：" + String(e));
-    }
+    pendingNapcatSave = (async () => {
+      try {
+        await onNapcat(patch);
+        clearHint();
+      } catch (e) {
+        showHint("保存失败：" + String(e));
+      }
+    })();
+    await pendingNapcatSave;
   };
   urlInput.addEventListener("change", () => void saveNapcat({ url: urlInput.value.trim() }));
   tokenInput.addEventListener("change", () => void saveNapcat({ token: tokenInput.value.trim() }));
-  groupInput.addEventListener("change", () =>
-    void saveNapcat({ group_id: Number(groupInput.value.trim()) || 0 })
-  );
+  groupInput.addEventListener("change", () => {
+    const v = groupInput.value.trim();
+    if (!/^\d{1,20}$/.test(v)) {
+      showHint("群号需为纯数字");
+      return;
+    }
+    void saveNapcat({ group_id: Number(v) || 0 });
+  });
   enabledInput.addEventListener("change", () => void saveNapcat({ enabled: enabledInput.checked }));
 
   let lastApplied = "";
