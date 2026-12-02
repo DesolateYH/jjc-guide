@@ -2375,7 +2375,7 @@ Pillow>=10
 - [ ] **Step 4: 跑全部 Python 测试**
 
 Run: `python3.13 -m pytest tools/tests -q`
-Expected: PASS（20 项）
+Expected: PASS（23 项 = 既有 20 + 本任务 3；Task 5 加固后基线已从计划撰写时的 17 涨到 20）
 
 - [ ] **Step 5: Commit**
 
