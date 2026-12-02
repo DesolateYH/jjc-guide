@@ -1677,7 +1677,7 @@ pub struct TalentGuide {
 - [ ] **Step 4: 跑全部 Rust 测试**
 
 Run: `cd src-tauri && cargo test`
-Expected: PASS（guide 新增 6 项 + 既有全部）
+Expected: PASS（guide 新增 **7** 项——Step 1 代码块实含 7 个 `#[test]`，旧文案「6 项」为笔误 + 既有全部）
 
 - [ ] **Step 5: Commit**
 
