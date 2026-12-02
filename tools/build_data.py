@@ -301,6 +301,8 @@ def parse_talents(kb: str):
     归属：02/03/04 职业目录（非 00- 开头）按文件名归心法，其余归「综合」，
     查询时「综合」对所有心法生效（spec §4）。
     """
+    if not os.path.isdir(kb):
+        raise FileNotFoundError(f"KB 路径不存在：{kb}")   # 与 parse_classes 语义一致，杜绝「成功但空」
     out = {}
     for root, dirs, files in os.walk(kb):
         dirs[:] = sorted(d for d in dirs if d not in TALENT_SKIP_DIRS)
@@ -321,7 +323,10 @@ def parse_talents(kb: str):
                     entry = {"name": name, "points": []}
                     bucket["talents"].append(entry)
                 seen = {p["text"] for p in entry["points"]}
-                entry["points"].extend(p for p in pts if p["text"] not in seen)
+                for p in pts:
+                    if p["text"] not in seen:
+                        entry["points"].append(dict(p))   # dict(p)：解除同名多键的别名共享
+                        seen.add(p["text"])               # 关键修复：去重集合随添加更新
     return out
 
 

@@ -333,3 +333,51 @@ def test_talents_json_artifact():
                 assert "text" in p and "source" in p and "freshness" in p
                 total += 1
     assert total >= 1
+    # 规模与已知样例锚点：防「正则退化仍全绿」。
+    assert len(data) >= 20, f"桶数塌缩：{len(data)}"
+    known = False
+    for bucket in data.values():
+        for entry in bucket["talents"]:
+            if entry["name"] == "承华" and any("没点承华" in p["text"] for p in entry["points"]):
+                known = True
+    assert known, "已知条件句「没点承华」应存在于产物"
+    # 去重契约：任意桶内同奇穴不得有重复 text。
+    for bucket in data.values():
+        for entry in bucket["talents"]:
+            texts = [p["text"] for p in entry["points"]]
+            assert len(texts) == len(set(texts)), f"{entry['name']} 存在重复 text"
+
+
+def test_talent_dedup_same_file_and_across_files(tmp_path):
+    kb = tmp_path / "kb"
+    (kb / "02-近战职业").mkdir(parents=True)
+    (kb / "06-组合打法").mkdir()
+    # 同文件两行相同文本 → 只留 1 条（seen 随添加更新的回归锚点）。
+    (kb / "02-近战职业" / "天策.md").write_text(
+        "- 没点青阳时灭没有免控。\n- 没点青阳时灭没有免控。\n", encoding="utf-8")
+    # 两个文件同句 → 跨文件仍去重（seen 每文件重建，但 entry 已有该 text）。
+    (kb / "06-组合打法" / "甲.md").write_text(
+        "- 不点乘龙时绝不能提前拆伞。\n", encoding="utf-8")
+    (kb / "06-组合打法" / "乙.md").write_text(
+        "- 不点乘龙时绝不能提前拆伞。\n", encoding="utf-8")
+    out = build_data.parse_talents(str(kb))
+    tq = next(e for e in out["天策"]["talents"] if e["name"] == "青阳")
+    assert len(tq["points"]) == 1, "同文件重复文本必须只留 1 条"
+    cl = next(e for e in out["综合"]["talents"] if e["name"] == "乘龙")
+    assert len(cl["points"]) == 1, "跨文件同句必须去重"
+
+
+def test_talent_zero_dash_file_goes_to_comprehensive(tmp_path):
+    # 00- 开头文件即使放在职业目录也归「综合」（修 Minor #2：注释曾承诺但无覆盖）。
+    kb = tmp_path / "kb"
+    (kb / "02-近战职业").mkdir(parents=True)
+    (kb / "02-近战职业" / "00-总览.md").write_text(
+        "- 没点破重围时封轻功缺失。\n", encoding="utf-8")
+    out = build_data.parse_talents(str(kb))
+    assert "综合" in out and "天策" not in out
+
+
+def test_parse_talents_missing_path_raises(tmp_path):
+    import pytest
+    with pytest.raises(FileNotFoundError):
+        build_data.parse_talents(str(tmp_path / "nope-kb"))
