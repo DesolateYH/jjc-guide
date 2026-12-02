@@ -396,8 +396,12 @@ def test_comprehensive_bucket_filters_scoped_and_junk(tmp_path):
         "- 冰心防断疗：没点承华时先处理。\n"      # 类名前缀 → 过滤
         "- 模式·测试：没点青阳时改。\n"            # X·Y： → 过滤
         "- 武学修复（PVP 相关）：没点青阳时改。\n"  # X（Y）： → 过滤
-        "- 奇穴第一层该怎么点。\n"                # 碎片名 → 整条目跳过
-        "- 奇穴技能有哪些。\n"                    # 碎片名 → 整条目跳过
+        # 抽取名恰为「第一层」「技能」（实证：冒号截断），断言精确命中——
+        # 原样例抽出的是「第一层该」「技能有哪」，断言空转、变异不红。
+        "- 奇穴第一层：怎么点。\n"                 # 碎片名 → 整条目跳过
+        "- 奇穴技能：有哪些。\n"                   # 碎片名 → 整条目跳过
+        "- 【冰心·云裳心经】没点青阳时改。\n"      # 形态5：括内含类名 → 过滤
+        "- 【青阳】没点青阳时：灭没有免控。\n"      # 形态5：奇穴名括号（无类名）→ 保留
         "- 没点青阳时：灭没有免控。\n"            # 通用条件句 → 保留
         "\n", encoding="utf-8")
     out = build_data.parse_talents(str(kb))
@@ -409,8 +413,19 @@ def test_comprehensive_bucket_filters_scoped_and_junk(tmp_path):
     assert any("没点青阳时" in t for t in texts)
     assert not any(t.startswith("冰心防断疗") for t in texts)
     assert not any("武学修复" in t for t in texts)
+    assert not any(t.startswith("【冰心") for t in texts), "类名括号前缀必须过滤"
+    assert any(t.startswith("【青阳】") for t in texts), "奇穴名括号必须保留"
     import re as _re
     assert not any(_re.match(r"^[一-龥]{2,4}·", t) for t in texts)
+
+
+def test_scoped_point_shape5_braced_faction_prefix():
+    # 形态5：【门派·心法】括号前缀——括内命中类名才滤，奇穴名括号必须放行。
+    cls = {"万花", "冰心", "唐门"}
+    assert build_data._is_scoped_point("【万花·花间游】对【踏蓮】这类奇穴要点吗。", cls)
+    assert build_data._is_scoped_point("【唐门·天罗诡道】机关先手。", cls)
+    assert not build_data._is_scoped_point("【青阳】没点青阳时：灭没有免控。", cls)
+    assert not build_data._is_scoped_point("【横断山河】起手爆发。", cls)
 
 
 def test_comprehensive_bucket_scoped_and_junk_free():
