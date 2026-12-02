@@ -20,7 +20,13 @@
 2. field 白名单在 `preventDefault` 之后：未知 data-field 时按键被静默吞（当前不可达）——白名单可前移。
 3. Escape 注释「退出」不成立：无 blur 处理——要么 `input.blur()` 要么改注释。
 4. （更早遗留）e.code 替代 e.key（非 QWERTY 布局）；热键保存 seq 防护；后端 duplicate 判定/`hotkey_status` 具名结构体（误诊「被占用 vs 配置非法 vs 同键」）。
-| 4 | LastAnalysis + TalentState | [ ] | [ ] | [ ] | — |
+| 4 | LastAnalysis + TalentState | ✅(接线修复中) | ✅ | ✅+加固 `1c29e10` | `b1ffeda`+`1c29e10` |
+
+### Task 4 评审记录（Ready to merge → 加固轮 → 接线轮）
+- 质量评审 6 条 Recommendations 已分流：**#1 seq 竞态** → 后端 `<=`+`reset` 保留 seq（`1c29e10`）+ 前端 `talentSeq++`（计划 Task 8）；**#2 闸门/归属校验** → 计划 Task 7；**#4 归属排序** → 计划 Task 6；**#5 record_scan 消费** → 计划 Task 7；#3/#6 记档。
+- 复审阻断项：`reset()` 未接线（生产两行仍 `= default()` 归零）→ 计划 8a′ + 接线修复执行中，验收 = 生产区 grep 零命中 + 68 绿 + clippy 0。
+- **记档（不修）**：首个 B 扫描在途时按 A（last_seq 仍 0）的 seq=1 残留竞态——概率极低、Task 8 前端 `talentSeq++` 兜底、根治需 epoch（抓图前取 generation，识别后比对）。若未来前端 guard 失效则升级。
+- **记档（Task 7 注意）**：计划里 `record_scan` 返回 false → `Err("扫描结果已过期…")` 分支，在接线后才真正可能触发；Task 7 执行时确认该文案路径。
 | 5 | talents.json 提取管道 | [ ] | [ ] | [ ] | — |
 | 6 | GuideEngine 奇穴小节拼装 | [ ] | [ ] | [ ] | — |
 | 7 | analyze_talents / assign_talent 命令 | [ ] | [ ] | [ ] | — |
