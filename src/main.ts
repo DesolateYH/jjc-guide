@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./overlay.css";
-import { renderCard, renderPicker, whenClassIconsReady, pendingNapcatSave } from "./ui";
+import { renderCard, renderPicker, whenClassIconsReady, pendingNapcatSave, renderTalentBar, renderTalentError, type TalentScan } from "./ui";
 
 const root = document.getElementById("app")!;
 // 同步建立外壳：拖动条 + 折叠按钮常驻，选择器在上、攻略卡在下。
@@ -19,6 +19,7 @@ root.innerHTML = `<div class="overlay">
   </div>
   <div class="overlay-body" id="overlay-body">
     <div id="picker"></div>
+    <div id="talent-bar"></div>
     <div id="card"></div>
   </div>
 </div>`;
@@ -34,6 +35,9 @@ const ALL = [
 
 let current: any = null;
 let latestMetrics: unknown = null;
+let talentSeq = 0;
+let talentScan: TalentScan | null = null;
+let talentMetrics: any = null;
 // 推送配置快照（启动时读取）与最近一次推送结果行；cfg 为模块级，
 // 任何 set_config 前都基于同一份快照合并，避免写回旧值。
 let cfg: any = null;
@@ -70,6 +74,33 @@ function renderCurrent(): void {
     line.setAttribute("aria-live", "polite");
     const panel = cardRoot().querySelector(".panel");
     (panel ?? cardRoot()).appendChild(line);
+  }
+}
+
+function refreshTalentBar(): void {
+  const el = document.getElementById("talent-bar")!;
+  if (!talentScan) {
+    el.innerHTML = "";
+    return;
+  }
+  const detail =
+    talentMetrics && talentMetrics.seq === talentScan.seq
+      ? `耗时 ${talentMetrics.ms}ms · 槽位档案 ${talentMetrics.slot_profile}`
+      : "";
+  void renderTalentBar(el, talentScan, (current as any)?.enemies ?? [], detail, assignTalent);
+}
+
+async function assignTalent(cls: string): Promise<void> {
+  const el = document.getElementById("talent-bar")!;
+  try {
+    const card: any = await invoke("assign_talent", { className: cls });
+    current = card;
+    talentScan = null;
+    talentMetrics = null;
+    renderCurrent();
+    refreshTalentBar();
+  } catch (e) {
+    renderTalentError(el, String(e));
   }
 }
 
@@ -205,6 +236,10 @@ const pushBtn = root.querySelector<HTMLButtonElement>("#push")!;
         const card = await invoke("manual_analyze", { enemies });
         if (seq !== manualSeq) return;
         current = card;
+        talentScan = null;
+        talentMetrics = null;
+        talentSeq++; // 手动纠正同样是阵容识别重置点，作废在途奇穴扫描
+        refreshTalentBar();
         renderCard(cardRoot(), current, null);
       } catch (e) {
         cardRoot().textContent = "错误：" + String(e);
@@ -239,6 +274,10 @@ listen("trigger-analyze", () => {
   // 开始新一轮识别时先清掉旧置信度，避免新卡片短暂配旧数据。
   latestMetrics = null;
   renderCurrent();
+  talentScan = null;
+  talentMetrics = null;
+  talentSeq++; // 作废 in-flight 的奇穴扫描响应（质量评审 Task 4 Rec #1：与后端 reset 竞态）
+  refreshTalentBar();
   invoke("analyze").catch((e) => {
     cardRoot().textContent = "错误：" + e;
   });
@@ -247,11 +286,38 @@ listen("trigger-analyze", () => {
 listen("analysis-result", (e: any) => {
   current = e.payload;
   renderCurrent();
+  talentScan = null;
+  talentMetrics = null;
+  talentSeq++; // 后端已重置状态，前端同步清条并作废在途 seq
+  refreshTalentBar();
 });
 
 listen("analysis-metrics", (e: any) => {
   latestMetrics = e.payload ?? null;
   renderCurrent();
+});
+
+listen("trigger-talent-analyze", () => {
+  // 开始新一轮扫描：先清掉旧条与旧指标，错误也先隐藏。
+  const el = document.getElementById("talent-bar")!;
+  el.innerHTML = "";
+  talentMetrics = null;
+  const seq = ++talentSeq;
+  invoke("analyze_talents", { seq })
+    .then((res: any) => {
+      if (seq !== talentSeq) return; // 只应用最后一次结果（spec §8）
+      talentScan = res;
+      refreshTalentBar();
+    })
+    .catch((e) => {
+      if (seq !== talentSeq) return;
+      renderTalentError(el, String(e));
+    });
+});
+
+listen("talent-metrics", (e: any) => {
+  talentMetrics = e.payload ?? null;
+  if (talentScan) refreshTalentBar();
 });
 
 pushBtn.addEventListener("mousedown", (e) => e.stopPropagation());

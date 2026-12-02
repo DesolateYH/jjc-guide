@@ -275,7 +275,7 @@ html, body { margin: 0; background: transparent; overflow: hidden; }
 .overlay .skill-cd { font-size: calc(8.5px * var(--font-scale)); }
 .overlay .guide-toggle { font-size: calc(11px * var(--font-scale)); }
 .overlay .picker { font-size: calc(12px * var(--font-scale)); }
-.overlay .picker-note, .overlay .hint, .overlay .auto-apply { font-size: calc(9.5px * var(--font-scale)); }
+.overlay .picker-note, .overlay .hint, .overlay .auto-apply, .overlay .talent-bar { font-size: calc(9.5px * var(--font-scale)); }
 .overlay .long-guide summary, .overlay .long-guide li { font-size: calc(12px * var(--font-scale)); }
 
 details { margin: 4px 0; }
@@ -362,3 +362,28 @@ small { color: #9aa0aa; }
   font-size: calc(10.5px * var(--font-scale));
 }
 #picker .napcat-check { accent-color: #58a6ff; }
+
+/* 奇穴归属条 */
+.talent-bar {
+  background: rgba(18, 20, 26, .88);
+  color: #eee;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 8px;
+  padding: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.talent-bar .talent-title { margin-bottom: 6px; line-height: 1.4; }
+.talent-bar .talent-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.talent-bar .talent-assign {
+  background: #3a6ea5;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.talent-bar .talent-assign:disabled { opacity: .5; cursor: default; }
+.talent-bar .talent-metrics { margin-top: 6px; }
+.talent-bar .talent-metrics summary { cursor: pointer; color: #9aa0aa; font-size: 11px; }
+.talent-bar .talent-metrics div { color: #9aa0aa; font-size: 11px; line-height: 1.5; }

@@ -446,6 +446,54 @@ export function renderPicker(
   });
 }
 
+export type TalentSlot = { name: string | null; score: number; matched: boolean };
+export type TalentScan = { seq: number; slots: TalentSlot[]; assigned: string[] };
+
+// 归属条：识别成功未归属时显示三选一 + 槽位分数折叠详情（spec §7）。
+export function renderTalentBar(
+  root: HTMLElement,
+  scan: TalentScan,
+  enemies: string[],
+  detail: string,
+  onAssign: (className: string) => void | Promise<void>
+): void {
+  const names = scan.slots.map((s) => s.name ?? UNKNOWN);
+  const matched = scan.slots.filter((s) => s.matched).length;
+  const owners = [...new Set(enemies.filter((e) => e && e !== UNKNOWN))];
+  const buttons = owners
+    .map((cls) => {
+      const done = scan.assigned.includes(cls) ? " ✓" : "";
+      return `<button class="talent-assign" data-cls="${escapeHtml(cls)}">${escapeHtml(cls)}${done}</button>`;
+    })
+    .join("");
+  const slotRows = scan.slots
+    .map(
+      (s, i) =>
+        `<div>槽 ${i + 1}：${escapeHtml(s.name ?? UNKNOWN)} ${
+          s.matched ? Math.round(Math.min(s.score, 1) * 100) + "%" : "未命中"
+        }</div>`
+    )
+    .join("");
+  root.innerHTML = `<div class="talent-bar">
+    <div class="talent-title">识别到奇穴（${matched}/${scan.slots.length} 槽）：${escapeHtml(names.join("、"))} — 这套奇穴属于？</div>
+    <div class="talent-btns">${
+      buttons || `<span class="hint">无可归属的敌方心法，请先识别阵容</span>`
+    }</div>
+    <details class="talent-metrics"><summary>识别详情${detail ? `（${escapeHtml(detail)}）` : ""}</summary>${slotRows}</details>
+  </div>`;
+  root.querySelectorAll<HTMLButtonElement>(".talent-assign").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      // 防双击重复归属：点击后先禁用，失败时由调用方重绘恢复。
+      root.querySelectorAll<HTMLButtonElement>(".talent-assign").forEach((b) => (b.disabled = true));
+      void onAssign(btn.dataset.cls!);
+    });
+  });
+}
+
+export function renderTalentError(root: HTMLElement, message: string): void {
+  root.innerHTML = `<div class="talent-bar"><div class="team-note">⚠️ ${escapeHtml(message)}</div></div>`;
+}
+
 export function renderCard(root: HTMLElement, card: any, metrics?: unknown): void {
   hideSkillTooltip();
   const tier = card.tier === "成套攻略" ? "✅ 成套攻略" : "⚠️ " + card.tier;
@@ -466,7 +514,9 @@ export function renderCard(root: HTMLElement, card: any, metrics?: unknown): voi
   const sections = (card.sections ?? [])
     .map(
       (s: any) =>
-        `<details><summary>${s.title}</summary><ul>${(s.points ?? [])
+        `<details><summary>${
+          s.title === "对方奇穴针对性应对" ? "✨ " + escapeHtml(s.title) : escapeHtml(s.title)
+        }</summary><ul>${(s.points ?? [])
           .map(
             (p: any) =>
               `<li>${p.text}${
