@@ -344,3 +344,21 @@ small { color: #9aa0aa; }
 /* 3v3：三个敌方槽位在同一行内自适应收缩。 */
 .slots { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; }
 .enemy-slot { flex: 1 1 0; min-width: 0; }
+
+/* NapCat 推送配置行 */
+.settings-divider {
+  margin-top: 6px;
+  font-size: calc(10px * var(--font-scale));
+  color: rgba(255, 255, 255, .55);
+}
+#picker .napcat-input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 4px;
+  color: inherit;
+  padding: 2px 6px;
+  font-size: calc(10.5px * var(--font-scale));
+}
+#picker .napcat-check { accent-color: #58a6ff; }
