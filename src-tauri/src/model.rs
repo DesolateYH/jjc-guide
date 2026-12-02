@@ -63,3 +63,15 @@ pub struct TalentHit {
     pub talents: Vec<String>,
     pub unknown_slots: usize,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TalentEntry {
+    pub name: String,
+    pub points: Vec<Point>,
+}
+
+/// talents.json 里一个心法桶：{"talents": [...]}。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct TalentGuide {
+    pub talents: Vec<TalentEntry>,
+}
