@@ -47,9 +47,21 @@ type SkillInfoFile = {
 
 const SKILL_INFO = (skillInfoData as SkillInfoFile).skills ?? {};
 
+// 最近一次 NapCat 配置保存；推按钮先等它落盘再发送，避免读到旧配置。
+export let pendingNapcatSave: Promise<void> = Promise.resolve();
+
 function shortText(text: string, max = 62): string {
   const first = (text ?? "").split(/[；。]/)[0].trim();
   return first.length > max ? first.slice(0, max - 1) + "…" : first;
+}
+
+// 要点正文残留的 markdown（**强调**、`代码`、[链接](url)）在悬浮窗是字面量；
+// 本地 KB 数据，仅做展示层清理，不改抽取口径。
+function cleanPointText(text: string): string {
+  return text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*/g, "")
+    .replace(/`/g, "");
 }
 
 function skillChips(
@@ -291,11 +303,38 @@ function teamPanel(card: any, metrics: unknown): string {
   return `<div class="team" role="list" aria-label="敌方队伍">${chips}</div>${skipped}`;
 }
 
+// 捕获按键组合为 "Ctrl+Shift+G" 风格；至少需要一个 Ctrl/Alt/Shift 修饰键。
+// 不支持 Meta：Windows 下 Win 组合常被系统占用，且 global-hotkey 别名不确定。
+function comboFromEvent(e: KeyboardEvent): string | null {
+  const parts: string[] = [];
+  if (e.ctrlKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  const key =
+    e.key.length === 1
+      ? e.key.toUpperCase()
+      : /^F\d{1,2}$/.test(e.key)
+        ? e.key
+        : null;
+  if (!key || parts.length === 0) return null;
+  return [...parts, key].join("+");
+}
+
 export function renderPicker(
   root: HTMLElement,
   cfg: any,
   all: string[],
-  onChange: (own: string, enemies: string[]) => void | Promise<void>
+  onChange: (own: string, enemies: string[]) => void | Promise<void>,
+  onHotkey: (
+    field: "hotkey" | "talent_hotkey" | "push_hotkey",
+    value: string
+  ) => Promise<void>,
+  onNapcat: (patch: {
+    url?: string;
+    token?: string;
+    group_id?: number;
+    enabled?: boolean;
+  }) => Promise<void>
 ): void {
   const ownValue: string =
     typeof cfg?.own_combo === "string" && OWN_COMBOS.includes(cfg.own_combo) ? cfg.own_combo : "";
@@ -320,7 +359,15 @@ export function renderPicker(
   bar.className = "picker";
   bar.innerHTML = `<div class="row"><label for="own">己方</label><select id="own">${ownOpts}</select></div>
     <div class="row"><label>敌方心法</label><div class="slots">${slots}</div></div>
-    <div class="picker-note">阵容类型由三个心法自动推断。识别错了只需重选心法，类型会跟着重新计算。</div>
+    <div class="row"><label>阵容热键</label><input class="hotkey-input" data-field="hotkey" readonly value="${escapeHtml(cfg?.hotkey ?? "Ctrl+Shift+G")}" /></div>
+    <div class="row"><label>奇穴热键</label><input class="hotkey-input" data-field="talent_hotkey" readonly value="${escapeHtml(cfg?.talent_hotkey ?? "Ctrl+Shift+T")}" /></div>
+    <div class="settings-divider">NapCat 推送</div>
+    <div class="row"><label for="napcat-url">API 地址</label><input id="napcat-url" class="napcat-input" type="text" /></div>
+    <div class="row"><label for="napcat-token">Token</label><input id="napcat-token" class="napcat-input" type="password" /></div>
+    <div class="row"><label for="napcat-group">群号</label><input id="napcat-group" class="napcat-input" type="text" inputmode="numeric" /></div>
+    <div class="row"><label>推送热键</label><input class="hotkey-input" data-field="push_hotkey" readonly value="${escapeHtml(cfg?.napcat?.push_hotkey ?? "Ctrl+Shift+H")}" /></div>
+    <div class="row"><label for="napcat-enabled">启用推送</label><input id="napcat-enabled" class="napcat-check" type="checkbox" /></div>
+    <div class="picker-note">阵容类型由三个心法自动推断。点击热键框后按下新组合键（至少一个修饰键），注册失败会回滚。</div>
     <div class="picker-foot"><span id="picker-hint" class="hint" role="status" aria-live="polite" hidden></span><span class="auto-apply">选择后自动生效</span></div>`;
   root.appendChild(bar);
 
@@ -333,6 +380,42 @@ export function renderPicker(
     hint.textContent = message;
     hint.hidden = false;
   };
+
+  // NapCat 推送配置预填
+  const n = cfg?.napcat ?? {};
+  const urlInput = bar.querySelector<HTMLInputElement>("#napcat-url")!;
+  const tokenInput = bar.querySelector<HTMLInputElement>("#napcat-token")!;
+  const groupInput = bar.querySelector<HTMLInputElement>("#napcat-group")!;
+  const enabledInput = bar.querySelector<HTMLInputElement>("#napcat-enabled")!;
+  urlInput.value = n.url ?? "";
+  tokenInput.value = n.token ?? "";
+  groupInput.value = n.group_id ? String(n.group_id) : "";
+  enabledInput.checked = n.enabled !== false;
+
+  // 变更即保存；失败经 hint 显示并保持输入框现值（下次保存可重试）。
+  const saveNapcat = async (patch: Parameters<typeof onNapcat>[0]): Promise<void> => {
+    pendingNapcatSave = (async () => {
+      try {
+        await onNapcat(patch);
+        clearHint();
+      } catch (e) {
+        showHint("保存失败：" + String(e));
+      }
+    })();
+    await pendingNapcatSave;
+  };
+  urlInput.addEventListener("change", () => void saveNapcat({ url: urlInput.value.trim() }));
+  tokenInput.addEventListener("change", () => void saveNapcat({ token: tokenInput.value.trim() }));
+  groupInput.addEventListener("change", (e) => {
+    const v = groupInput.value.trim();
+    if (!/^\d{1,20}$/.test(v)) {
+      e.stopPropagation(); // 阻止冒泡到 bar 的 clearHint/applyNow，保住提示
+      showHint("群号需为纯数字");
+      return;
+    }
+    void saveNapcat({ group_id: Number(v) || 0 });
+  });
+  enabledInput.addEventListener("change", () => void saveNapcat({ enabled: enabledInput.checked }));
 
   let lastApplied = "";
   const applyNow = (): void => {
@@ -360,6 +443,86 @@ export function renderPicker(
     clearHint();
     applyNow();
   });
+
+  // 热键捕获：readonly 输入框只收组合键；成功才落显示，失败回滚并提示。
+  // 同值也照常提交——后端 plan_hotkey_update 对「值未变但未注册」会重试，
+  // 这正是 ⚠ 提示承诺的恢复动作，绝不能在前端早退挡掉。
+  const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
+  bar.querySelectorAll<HTMLInputElement>(".hotkey-input").forEach((input) => {
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Tab" || e.key === "Escape") return; // 放行焦点遍历/退出
+      e.preventDefault();
+      const field = input.dataset.field;
+      if (field !== "hotkey" && field !== "talent_hotkey" && field !== "push_hotkey") return; // 未知名字段静默忽略
+      const combo = comboFromEvent(e);
+      if (!combo) {
+        // 修饰键单独按下时静默（组合还没按完）；其余按键才提示，避免 aria-live 逐键朗读噪声。
+        if (!MODIFIER_KEYS.has(e.key)) {
+          showHint("请按至少一个修饰键（Ctrl/Alt/Shift）+ 字母/数字/F 键");
+        }
+        return;
+      }
+      const prev = input.value;
+      void onHotkey(field, combo)
+        .then(() => {
+          input.value = combo;
+          clearHint();
+        })
+        .catch((err) => {
+          input.value = prev;
+          showHint("热键保存失败：" + String(err));
+        });
+    });
+  });
+}
+
+export type TalentSlot = { name: string | null; score: number; matched: boolean };
+export type TalentScan = { seq: number; slots: TalentSlot[]; assigned: string[] };
+export type TalentMetrics = { seq: number; ms: number; slots: unknown[]; slot_profile: string };
+
+// 归属条：识别成功未归属时显示三选一 + 槽位分数折叠详情（spec §7）。
+export function renderTalentBar(
+  root: HTMLElement,
+  scan: TalentScan,
+  enemies: string[],
+  detail: string,
+  onAssign: (className: string) => void | Promise<void>
+): void {
+  const names = scan.slots.map((s) => s.name ?? UNKNOWN);
+  const matched = scan.slots.filter((s) => s.matched).length;
+  const owners = [...new Set(enemies.filter((e) => e && e !== UNKNOWN))];
+  const buttons = owners
+    .map((cls) => {
+      const done = scan.assigned.includes(cls) ? " ✓" : "";
+      return `<button class="talent-assign" data-cls="${escapeHtml(cls)}">${escapeHtml(cls)}${done}</button>`;
+    })
+    .join("");
+  const slotRows = scan.slots
+    .map(
+      (s, i) =>
+        `<div>槽 ${i + 1}：${escapeHtml(s.name ?? UNKNOWN)} ${
+          s.matched ? Math.round(Math.min(s.score, 1) * 100) + "%" : "未命中"
+        }</div>`
+    )
+    .join("");
+  root.innerHTML = `<div class="talent-bar" role="status" aria-live="polite">
+    <div class="talent-title">识别到奇穴（${matched}/${scan.slots.length} 槽）：${escapeHtml(names.join("、"))} — 这套奇穴属于？</div>
+    <div class="talent-btns">${
+      buttons || `<span class="hint">无可归属的敌方心法，请先识别阵容</span>`
+    }</div>
+    <details class="talent-metrics"><summary>识别详情${detail ? `（${escapeHtml(detail)}）` : ""}</summary>${slotRows}</details>
+  </div>`;
+  root.querySelectorAll<HTMLButtonElement>(".talent-assign").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      // 防双击重复归属：点击后先禁用，失败时由调用方重绘恢复。
+      root.querySelectorAll<HTMLButtonElement>(".talent-assign").forEach((b) => (b.disabled = true));
+      void onAssign(btn.dataset.cls!);
+    });
+  });
+}
+
+export function renderTalentError(root: HTMLElement, message: string): void {
+  root.innerHTML = `<div class="talent-bar"><div class="team-note">⚠️ ${escapeHtml(message)}</div></div>`;
 }
 
 export function renderCard(root: HTMLElement, card: any, metrics?: unknown): void {
@@ -382,10 +545,12 @@ export function renderCard(root: HTMLElement, card: any, metrics?: unknown): voi
   const sections = (card.sections ?? [])
     .map(
       (s: any) =>
-        `<details><summary>${s.title}</summary><ul>${(s.points ?? [])
+        `<details><summary>${
+          s.title === "对方奇穴针对性应对" ? "✨ " + escapeHtml(s.title) : escapeHtml(s.title)
+        }</summary><ul>${(s.points ?? [])
           .map(
             (p: any) =>
-              `<li>${p.text}${
+              `<li>${cleanPointText(p.text)}${
                 p.source
                   ? ` <a href="${p.source}" target="_blank" rel="noopener noreferrer">出处</a>`
                   : ""

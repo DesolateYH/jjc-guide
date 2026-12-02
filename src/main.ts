@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./overlay.css";
 import { initAutoUpdate } from "./update";
-import { renderCard, renderPicker, whenClassIconsReady } from "./ui";
+import { renderCard, renderPicker, whenClassIconsReady, pendingNapcatSave, renderTalentBar, renderTalentError, type TalentScan, type TalentMetrics } from "./ui";
 
 const root = document.getElementById("app")!;
 // 同步建立外壳：拖动条 + 折叠按钮常驻，选择器在上、攻略卡在下。
@@ -13,6 +13,7 @@ root.innerHTML = `<div class="overlay">
     <span class="dragbar-title" data-tauri-drag-region>JJC 攻略助手</span>
     <div class="dragbar-actions">
       <button id="update" class="collapse-btn update-btn" type="button" title="检查更新" aria-label="检查更新" hidden>↑</button>
+      <button id="push" class="collapse-btn push-btn" type="button" title="发送到 QQ 群" aria-label="发送到 QQ 群" hidden>推</button>
       <button id="fontsize" class="collapse-btn font-btn" type="button" title="字体大小：标准" aria-label="调整字体大小">A</button>
       <button id="collapse" class="collapse-btn" type="button" title="折叠" aria-label="折叠面板" aria-expanded="true">−</button>
       <button id="close" class="collapse-btn close-btn" type="button" title="关闭" aria-label="关闭攻略助手">×</button>
@@ -21,6 +22,7 @@ root.innerHTML = `<div class="overlay">
   <div class="overlay-body" id="overlay-body">
     <div id="update-panel" class="update-panel" hidden aria-live="polite"></div>
     <div id="picker"></div>
+    <div id="talent-bar"></div>
     <div id="card"></div>
   </div>
 </div>`;
@@ -36,13 +38,108 @@ const ALL = [
 
 let current: any = null;
 let latestMetrics: unknown = null;
+let talentSeq = 0;
+let talentScan: TalentScan | null = null;
+let talentMetrics: TalentMetrics | null = null;
+// 推送配置快照（启动时读取）与最近一次推送结果行；cfg 为模块级，
+// 任何 set_config 前都基于同一份快照合并，避免写回旧值。
+let cfg: any = null;
+let pushStatus: string | null = null;
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
 
 function cardRoot(): HTMLElement {
   return document.getElementById("card")!;
 }
 
+// 展示一行推送状态（成功自动清除，失败保留到下次成功）。
+function showPushStatus(text: string, autoClearMs?: number): void {
+  pushStatus = text;
+  if (pushTimer) clearTimeout(pushTimer);
+  if (autoClearMs) {
+    pushTimer = setTimeout(() => {
+      pushStatus = null;
+      pushTimer = null;
+      renderCurrent();
+    }, autoClearMs);
+  }
+  renderCurrent();
+}
+
 function renderCurrent(): void {
   if (current) renderCard(cardRoot(), current, latestMetrics);
+  // 无卡片时 renderCard 不会重建 DOM，先清掉旧状态行避免重复叠加。
+  cardRoot().querySelectorAll(".push-status").forEach((n) => n.remove());
+  if (pushStatus) {
+    const line = document.createElement("div");
+    line.className = "push-status";
+    line.textContent = pushStatus;
+    line.setAttribute("role", "status");
+    line.setAttribute("aria-live", "polite");
+    const panel = cardRoot().querySelector(".panel");
+    (panel ?? cardRoot()).appendChild(line);
+  }
+}
+
+function refreshTalentBar(): void {
+  const el = document.getElementById("talent-bar")!;
+  if (!talentScan) {
+    el.innerHTML = "";
+    return;
+  }
+  const detail =
+    talentMetrics && talentMetrics.seq === talentScan.seq
+      ? `耗时 ${talentMetrics.ms}ms · 槽位档案 ${talentMetrics.slot_profile}`
+      : "";
+  void renderTalentBar(el, talentScan, current?.enemies ?? [], detail, assignTalent);
+}
+
+async function assignTalent(cls: string): Promise<void> {
+  const el = document.getElementById("talent-bar")!;
+  const epoch = talentSeq; // 捕获不自增：只有热键/picker 的重置才会让 talentSeq++
+  try {
+    const card: any = await invoke("assign_talent", { className: cls });
+    if (epoch !== talentSeq) return; // 期间发生了阵容重置/新扫描，丢弃过期归属结果
+    current = card;
+    talentScan = null;
+    talentMetrics = null;
+    renderCurrent();
+    refreshTalentBar();
+
+    // 归属成功即展开长攻略：新小节是本次操作的可见结果（评审 Task 8 Important #1，控制器决策）。
+    if (current?.sections?.some((s: any) => s.title === "对方奇穴针对性应对")) {
+      const toggle = document.querySelector<HTMLButtonElement>("#toggle-guide");
+      const long = document.querySelector<HTMLElement>(".long-guide");
+      if (toggle && long && long.hidden) {
+        long.hidden = false;
+        toggle.textContent = "收起完整攻略";
+        toggle.setAttribute("aria-expanded", "true");
+      }
+    }
+  } catch (e) {
+    if (epoch !== talentSeq) return;
+    renderTalentError(el, String(e));
+  }
+}
+
+// 在对应热键输入框下方维护一行 picker-note 状态提示；text 为空则隐藏
+// （保留节点，非移除，避免下次刷新反复重建 DOM），非空时以 is-warn 高亮。
+function showHotkeyNote(field: "hotkey" | "talent_hotkey" | "push_hotkey", text: string): void {
+  const input = document.querySelector<HTMLInputElement>(
+    `#picker .hotkey-input[data-field="${field}"]`
+  );
+  const row = input?.closest(".row");
+  if (!row) return;
+  const id = `hotkey-note-${field}`;
+  let note = document.getElementById(id);
+  if (!note) {
+    if (!text) return;
+    note = document.createElement("div");
+    note.id = id;
+    note.className = "picker-note is-warn";
+    row.insertAdjacentElement("afterend", note);
+  }
+  note.textContent = text;
+  note.hidden = !text;
 }
 
 // 图标清单通常先于识别结果到达；若晚到则补一次渲染，让首张卡片也带上图标。
@@ -104,9 +201,44 @@ void whenClassIconsReady().then(renderCurrent);
 
 void initAutoUpdate();
 
+// 「推」按钮：先声明供下方启动 IIFE 按配置控显隐，事件绑定在文件尾部。
+const pushBtn = root.querySelector<HTMLButtonElement>("#push")!;
+
 (async () => {
-  const cfg: any = await invoke("get_config");
+  cfg = await invoke("get_config");
+  pushBtn.hidden = !cfg?.napcat?.enabled;
   let manualSeq = 0;
+
+  // 热键注册状态：setup 期注册失败对用户可见的唯一途径。
+  // 返回 [阵容热键, 奇穴热键] 是否真的注册成功。
+  const refreshHotkeyStatus = async (): Promise<void> => {
+    let status: [boolean, boolean];
+    try {
+      status = await invoke<[boolean, boolean]>("hotkey_status");
+    } catch (e) {
+      console.error("hotkey_status failed", e);
+      return;
+    }
+    // 两个热键解析后相等（config.json 被手改）时：奇穴热键实际未生效，
+    // 即使 is_registered 都返回 true 也要单独提示。
+    const norm = (s: unknown): string =>
+      typeof s === "string" ? s.trim().replace(/\s+/g, "").toLowerCase() : "";
+    const duplicated =
+      norm(cfg.hotkey).length > 0 && norm(cfg.hotkey) === norm(cfg.talent_hotkey);
+    showHotkeyNote(
+      "hotkey",
+      status[0] ? "" : `⚠ ${cfg.hotkey} 未生效（可能被其他程序占用），重新按下组合键保存即可重试`
+    );
+    showHotkeyNote(
+      "talent_hotkey",
+      duplicated
+        ? "⚠ 两个热键相同，奇穴热键未生效"
+        : status[1]
+          ? ""
+          : `⚠ ${cfg.talent_hotkey} 未生效（可能被其他程序占用），重新按下组合键保存即可重试`
+    );
+  };
+
   renderPicker(
     document.getElementById("picker")!,
     cfg,
@@ -117,22 +249,54 @@ void initAutoUpdate();
       latestMetrics = null;
       renderCurrent();
       try {
-        await invoke("set_config", { cfg: { ...cfg, own_combo: own } });
+        // 先回写本地快照再保存，否则后续任何 set_config 都会写回旧 own_combo。
+        cfg = { ...cfg, own_combo: own };
+        await invoke("set_config", { cfg });
         const card = await invoke("manual_analyze", { enemies });
         if (seq !== manualSeq) return;
         current = card;
+        talentScan = null;
+        talentMetrics = null;
+        talentSeq++; // 手动纠正同样是阵容识别重置点，作废在途奇穴扫描
+        refreshTalentBar();
         renderCard(cardRoot(), current, null);
       } catch (e) {
         cardRoot().textContent = "错误：" + String(e);
       }
+    },
+    async (field: "hotkey" | "talent_hotkey" | "push_hotkey", value: string) => {
+      const next =
+        field === "push_hotkey"
+          ? { ...cfg, napcat: { ...cfg.napcat, push_hotkey: value } }
+          : { ...cfg, [field]: value };
+      await invoke("set_config", { cfg: next }); // 注册/校验失败时 reject，由 ui 回滚
+      Object.assign(cfg, next); // 成功后同步本地快照，避免后续 set_config 写回旧热键
+      await refreshHotkeyStatus(); // 保存后重新查询，刷新未生效提示
+    },
+    async (patch: {
+      url?: string;
+      token?: string;
+      group_id?: number;
+      enabled?: boolean;
+    }) => {
+      const next = { ...cfg, napcat: { ...cfg.napcat, ...patch } };
+      await invoke("set_config", { cfg: next }); // 热键非法/冲突等失败 reject
+      cfg = next;
+      pushBtn.hidden = !cfg?.napcat?.enabled; // 启用状态变化即时控按钮显隐
     }
   );
+
+  await refreshHotkeyStatus();
 })();
 
 listen("trigger-analyze", () => {
   // 开始新一轮识别时先清掉旧置信度，避免新卡片短暂配旧数据。
   latestMetrics = null;
   renderCurrent();
+  talentScan = null;
+  talentMetrics = null;
+  talentSeq++; // 作废 in-flight 的奇穴扫描响应（质量评审 Task 4 Rec #1：与后端 reset 竞态）
+  refreshTalentBar();
   invoke("analyze").catch((e) => {
     cardRoot().textContent = "错误：" + e;
   });
@@ -140,10 +304,63 @@ listen("trigger-analyze", () => {
 
 listen("analysis-result", (e: any) => {
   current = e.payload;
-  renderCard(cardRoot(), current, latestMetrics);
+  renderCurrent();
+  talentScan = null;
+  talentMetrics = null;
+  talentSeq++; // 后端已重置状态，前端同步清条并作废在途 seq
+  refreshTalentBar();
 });
 
 listen("analysis-metrics", (e: any) => {
   latestMetrics = e.payload ?? null;
   renderCurrent();
+});
+
+listen("trigger-talent-analyze", () => {
+  // 开始新一轮扫描：先清掉旧条与旧指标，错误也先隐藏。
+  const el = document.getElementById("talent-bar")!;
+  el.innerHTML = "";
+  talentMetrics = null;
+  talentScan = null;
+  const seq = ++talentSeq;
+  invoke<TalentScan>("analyze_talents", { seq })
+    .then((res: TalentScan) => {
+      if (seq !== talentSeq) return; // 只应用最后一次结果（spec §8）
+      talentScan = res;
+      refreshTalentBar();
+    })
+    .catch((e) => {
+      if (seq !== talentSeq) return;
+      renderTalentError(el, String(e));
+    });
+});
+
+listen("talent-metrics", (e: any) => {
+  talentMetrics = e.payload ?? null;
+  if (talentScan) refreshTalentBar();
+});
+
+pushBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+pushBtn.addEventListener("click", async () => {
+  if (pushBtn.disabled) return;
+  pushBtn.disabled = true;
+  const old = pushBtn.textContent;
+  pushBtn.textContent = "…";
+  try {
+    await pendingNapcatSave; // 等进行中的配置保存落盘，避免推送读到旧配置
+    await invoke("push_message");
+    showPushStatus("✓ 已发送到群", 2000);
+  } catch (e) {
+    showPushStatus("发送失败：" + String(e));
+  } finally {
+    pushBtn.disabled = false;
+    pushBtn.textContent = old;
+  }
+});
+
+// 全局热键推送的结果由后端 push-result 事件回传。
+listen("push-result", (e: any) => {
+  const p = e?.payload;
+  if (p?.ok) showPushStatus("✓ 已发送到群", 2000);
+  else showPushStatus("发送失败：" + String(p?.error ?? "未知错误"));
 });

@@ -225,6 +225,185 @@ def _parse_class_md(md: str):
         points[bucket].append({"text": text, "source": _class_source(ln, src), "freshness": freshness})
     return points, skipped
 
+# --- 奇穴应对提取（全库扫描，spec §4）---
+
+TALENT_META_TAGS = {
+    "资料", "资料明确说明", "推断", "来源", "暂缺", "原文",
+    "苍生赛季", "旧赛季需复核", "严格补提取", "资料·旧版层号",
+}
+TALENT_BRACKET_RE = re.compile(r"【([一-龥]{2,6})】")
+# 奇穴X 模式：排除「奇穴名称/奇穴码/奇穴切换」等非奇穴名后缀，避免吞进句子碎片。
+TALENT_QIXUE_RE = re.compile(r"奇穴(?!名|码|切|面|板)([一-龥]{2,4})")
+# 没点/不点/未点 后紧跟奇穴名：惰性匹配 + 时/标点/行尾前瞻，避免吞掉后文。
+TALENT_COND_NAME_RE = re.compile(r"(?:没点|未点|不点)([一-龥]{2,4}?)(?=时|，|,|。|、|）|\)|$)")
+TALENT_COND_KW_RE = re.compile(r"没点|未点|不点|点了|点了解控")
+# 己方视角/切换建议/奇穴码表等句子已在 matchups/combos 或非本表用途（spec §4 防误伤）。
+TALENT_BLACKLIST_RE = re.compile(r"己方|我们|我方|建议切换|切换提示|切换指南|切法见|奇穴码|速查")
+# 只扫列表项：`- `、`* `、`1.`、引用 `>`；标题/表格/正文段落不参与。
+TALENT_LIST_RE = re.compile(r"^\s*(?:[-*]|\d+[.)]|>)\s+(.+)$")
+# 生成物/元数据目录不参与扫描。
+TALENT_SKIP_DIRS = {"site", "site-assets", ".site-docs", ".subtitles", ".git", "scripts", "docs", "__pycache__"}
+
+
+# --- 综合桶净化（Task 11A，最终评审 Important #2）---
+# 类名集合：与 parse_talents 归属同谓词（CLASS_DIRS 且非 00- 开头的 .md 文件名 stem）。
+def _collect_class_names(kb: str):
+    names = set()
+    for root, dirs, files in os.walk(kb):
+        dirs[:] = sorted(d for d in dirs if d not in TALENT_SKIP_DIRS)
+        for fn in sorted(files):
+            if fn.lower().endswith(".md") and not fn.startswith("00-"):
+                rel = os.path.relpath(os.path.join(root, fn), kb)
+                if rel.split(os.sep)[0] in CLASS_DIRS:
+                    names.add(os.path.splitext(fn)[0])
+    return names
+
+# JX3 稳定门派/心法全名词汇，KB 正文大量出现，与关键词表同为硬编码先例。
+# 类名词表只有文件 stem（短别名），门派全名/心法全名两段都匹配不上（11A v2）。
+FACTION_NAMES = ("天策", "纯阳", "万花", "七秀", "少林", "藏剑", "五毒", "唐门", "明教",
+                 "丐帮", "苍云", "长歌", "霸刀", "蓬莱", "凌雪阁", "衍天宗", "药宗",
+                 "北天药宗", "刀宗", "万灵", "万灵山庄", "段氏")
+SPEC_FULL_NAMES = ("云裳心经", "补天诀", "補天诀", "隐龙诀", "灵素", "离经易道",
+                   "花间游", "冰心诀", "惊羽诀", "天罗诡道", "傲血战意", "铁牢律",
+                   "北傲诀", "孤锋诀", "山海心訣", "山海心诀")
+
+def _is_scoped_point(text: str, class_names) -> bool:
+    """综合桶正文以「门派/心法/模式」前缀开头 → 非心法无关，剔除。
+    实测（原产物 1450 点）：原 4 形态命中 299，形态 5 再 +92 → 共 391；
+    连碎片名规则共移除 501 点（与碎片名重叠 11）。
+    形态 6/7（11A v2）补的缺口：类名词表 = KB 文件 stem（`奶秀`/`冰心` 等短别名），
+    门派全名（`七秀云裳心经：…`）与心法全名（`【五毒·補天訣】…`）都漏，
+    实测综合桶残留 86 点，由 FACTION_NAMES/SPEC_FULL_NAMES 兜住。
+    形态（共 7）：类名开头（霸刀北傲诀：/天策破重围…）、前 12 字内含类名
+    （冰心防断疗：/衍天宗太玄经：）、X·Y：、X（Y）：、
+    【门派·心法】括号前缀（首括内含类名才滤，奇穴名括号放行）、
+    门派/心法全名裸起始（仅 startswith，不扫全文，聚合行 `…万花#离经易道#…` 不中）、
+    首括含门派/心法全名（只看 `^【…】` 首括）。"""
+    if any(text.startswith(c) for c in class_names):
+        return True
+    m = re.match(r"^.{0,12}?[：:]", text)
+    if m and any(c in m.group(0) for c in class_names):
+        return True
+    if re.match(r"^[一-龥]{2,4}·[一-龥]{2,6}[：:]", text):
+        return True
+    if re.match(r"^[一-龥]{2,6}（[^）]{2,8}）[：:]", text):
+        return True
+    bm = re.match(r"^【([^】]*)】", text)   # 形态 5/7 共用首括提取
+    if bm and any(c in bm.group(1) for c in class_names):   # 形态 5
+        return True
+    if any(text.startswith(n) for n in FACTION_NAMES + SPEC_FULL_NAMES):   # 形态 6
+        return True
+    if bm and any(n in bm.group(1) for n in FACTION_NAMES + SPEC_FULL_NAMES):   # 形态 7
+        return True
+    return False
+
+_JUNK_NAME_LAYER_RE = re.compile(r"^第[一二三四五六七八九十]+[层重套]")
+_JUNK_NAME_KEYWORDS = ("选择", "推荐", "代码", "技能", "体系", "数量", "方案",
+                       "精简", "层数", "产生", "耗蓝", "占公共", "后增伤")
+
+def _is_junk_composite_name(name: str) -> bool:
+    """综合桶里的句子碎片名（实测 27 个第X层式 + 47 个关键词式）。
+    判据仅用于综合桶：类桶同形条目（如丐帮「第一重」，实测 58 名/216 次命中）
+    不受此判据过滤、也不受影响。"""
+    if _JUNK_NAME_LAYER_RE.match(name):
+        return True
+    if name in _JUNK_NAME_KEYWORDS:
+        return True
+    return len(name) >= 3 and any(k in name for k in _JUNK_NAME_KEYWORDS)
+
+
+def _talent_names(body: str):
+    """从一行正文里抽奇穴名：【】内、奇穴X、没点X 三种模式，去元标记、保序去重。"""
+    names = []
+    for rx in (TALENT_BRACKET_RE, TALENT_QIXUE_RE, TALENT_COND_NAME_RE):
+        for m in rx.finditer(body):
+            n = m.group(1)
+            if n not in TALENT_META_TAGS and n not in names:
+                names.append(n)
+    return names
+
+
+def extract_talent_points(lines, src_table):
+    """扫描一个文件的行，返回 {奇穴名: [Point...]}。
+
+    入表条件（二选一）：条件式（没点/不点/点了…）或描述式（当前标题或本行含「奇穴」）。
+    列表行 + 不在黑名单 + 抽得到奇穴名，三者同时满足才入表。
+    """
+    out = {}
+    heading = ""
+    for ln in lines:
+        hm = CLASS_HEADING_RE.match(ln)
+        if hm:
+            heading = hm.group(2)
+            continue
+        if TALENT_BLACKLIST_RE.search(ln):
+            continue
+        item = TALENT_LIST_RE.match(ln)
+        if not item:
+            continue
+        body = item.group(1)
+        names = _talent_names(body)
+        if not names:
+            continue
+        is_cond = bool(TALENT_COND_KW_RE.search(body))
+        is_desc = "奇穴" in heading or "奇穴" in body
+        if not (is_cond or is_desc):
+            continue
+        text = _clean_class_text(body)
+        if not text:
+            continue
+        point = {
+            "text": text,
+            "source": _class_source(ln, src_table),
+            "freshness": _freshness(text),
+        }
+        for n in names:
+            out.setdefault(n, []).append(point)
+    return out
+
+
+def parse_talents(kb: str):
+    """全库扫描 -> {心法: {"talents": [{name, points}]}}。
+
+    归属：02/03/04 职业目录（非 00- 开头）按文件名归心法，其余归「综合」，
+    查询时「综合」对所有心法生效（spec §4）。
+    """
+    if not os.path.isdir(kb):
+        raise FileNotFoundError(f"KB 路径不存在：{kb}")   # 与 parse_classes 语义一致，杜绝「成功但空」
+    class_names = _collect_class_names(kb)   # 综合桶净化用（轻量文件名遍历）
+    out = {}
+    for root, dirs, files in os.walk(kb):
+        dirs[:] = sorted(d for d in dirs if d not in TALENT_SKIP_DIRS)
+        for fn in sorted(files):
+            if not fn.lower().endswith(".md"):
+                continue
+            rel = os.path.relpath(os.path.join(root, fn), kb)
+            top = rel.split(os.sep)[0]
+            stem = os.path.splitext(fn)[0]
+            cls = stem if (top in CLASS_DIRS and not fn.startswith("00-")) else "综合"
+            with open(os.path.join(root, fn), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            src = _parse_source_table(lines)
+            for name, pts in extract_talent_points(lines, src).items():
+                if cls == "综合":
+                    if _is_junk_composite_name(name):
+                        continue
+                    pts = [p for p in pts if not _is_scoped_point(p["text"], class_names)]
+                    if not pts:
+                        continue   # 全被过滤 → 不建条目（保持「条目必有要点」契约）
+                bucket = out.setdefault(cls, {"talents": []})
+                entry = next((e for e in bucket["talents"] if e["name"] == name), None)
+                if entry is None:
+                    entry = {"name": name, "points": []}
+                    bucket["talents"].append(entry)
+                seen = {p["text"] for p in entry["points"]}
+                for p in pts:
+                    if p["text"] not in seen:
+                        entry["points"].append(dict(p))   # dict(p)：解除同名多键的别名共享
+                        seen.add(p["text"])               # 关键修复：去重集合随添加更新
+    return out
+
+
 def parse_classes(kb: str):
     classes = {}
     skipped_total = 0
@@ -272,6 +451,7 @@ def main(argv=None):
         combos = parse_combos(match_md)
         matchups = parse_matchups(match_md)
         classes = parse_classes(kb)
+        talents = parse_talents(kb)
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
         print(f"hint: 设置环境变量 {KB_ENV} 或传入 --kb <path>；默认路径：{DEFAULT_KB}", file=sys.stderr)
@@ -283,11 +463,12 @@ def main(argv=None):
         "heal_reduction_rules": ["同一目标同一时间同种减疗只存一种，取高值；普通/额外减疗异类可共存（本赛季规则）"],
         "four_dimensions": ["控制、生存、压制、爆发缺一不可；以小博大，用小爆发换对方大技能"],
     }
-    for name, obj in [("combos", combos), ("classes", classes), ("matchups", matchups), ("generic", generic)]:
+    for name, obj in [("combos", combos), ("classes", classes), ("matchups", matchups), ("talents", talents), ("generic", generic)]:
         with open(os.path.join(OUT, f"{name}.json"), "w", encoding="utf-8") as f:
             json.dump(obj, f, ensure_ascii=False, indent=2)
     non_empty = sum(1 for c in classes.values() if any(c[b] for b, _ in CLASS_BUCKETS))
-    print(f"wrote 4 tables: combos={len(combos)} classes={len(classes)} matchups={len(matchups)}")
+    talent_count = sum(len(v["talents"]) for v in talents.values())
+    print(f"wrote 5 tables: combos={len(combos)} classes={len(classes)} matchups={len(matchups)} talents={len(talents)} classes/{talent_count} entries")
     print(f"classes with non-empty content: {non_empty}/{len(classes)}")
     if non_empty == 0:
         print("warning: all class point arrays are empty; check KB headings and point formats", file=sys.stderr)
