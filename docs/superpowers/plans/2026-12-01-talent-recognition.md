@@ -2619,6 +2619,8 @@ git diff --stat data/                       # 只应 talents.json 变；其余 4
 python3.13 -m pytest tools/tests -q         # 全绿（含真实产物锚点）
 ```
 
+**11A Follow-up（11B 质量评审 Important #2 记账，识别点亮前处理）**：cap 取「并集前 5」会丢 caveat——实测类桶自有且并集 >5 的 26 个组合里 17 个丢掉含【暂缺】/待实机验证的行（最典型天策/破重围：留下存疑数值、丢掉「此为数值层复核」警告），7 个组合保留的 5 条 ≥3 条是书目引用行。根因在数据侧：① 综合桶纯引用行（`《标题》+URL`/`来源：bps/…`）应在净化时剔除或垫后；② caveat 行在入库/展示顺序上不应排末。11A 净化后超 cap 并集已从 86 降到 32，剩余在 Task 11 点亮前用数据侧规则收口——**不在展示层长排序启发式**（11B 评审裁定）。
+
 - [ ] **Step 5: Commit**
 
 ```bash
@@ -2780,6 +2782,7 @@ git commit -m "feat: cap talent section length and clean markdown residue"
 10. 字体缩放 A 按钮循环三档 → 标题随缩放、详情行 1.3× 下仍可读
 11. 热键配置回归：改奇穴热键输入框 → 显示新值；设冲突组合 → 注册失败提示 + 回滚旧值
 12. macOS 录屏权限拒绝 → 错误文本出现在条里、卡片不变、悬浮窗仍可用
+13. 展开奇穴小节 → 正文无 `**`/反引号/`](` 链接残留；单奇穴 ≤5 条（caveat 例外见 11A follow-up）、单条 ≤161 字且末尾 `…`（展示层门禁的唯一可执行回归）
 
 **Files:**
 - Modify: `src-tauri/src/config.rs`（`default_talent_profiles()`）
