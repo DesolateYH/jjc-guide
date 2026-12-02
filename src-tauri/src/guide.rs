@@ -25,21 +25,31 @@ fn truncate_point(text: &str) -> String {
     }
     let chars: Vec<char> = text.chars().take(MAX_POINT_CHARS).collect();
     let mut cut = chars.len();
-    // 1) 半截链接：切片里有未闭合的 `[`（含结尾停在 `[...`）→ 退回它之前。
-    if let Some(i) = last_unclosed(&chars[..cut], '[', ']') {
-        if i > 0 {
-            cut = i;
-        }
-    }
-    // 2) 再逐个检查开括号：结尾停在未闭合的 【「（( 里也退回它之前。
-    for (open, close) in [('【', '】'), ('「', '」'), ('（', '）'), ('(', ')')] {
-        if let Some(i) = last_unclosed(&chars[..cut], open, close) {
+    // 括号回退循环到 cut 不再变化（不动点）：一轮按序回退会缩短切片，可能重新
+    // 暴露先前已闭合的开括号（交叉嵌套 如 【…「…】），必须重查。每轮 cut 只会
+    // 严格减小或不变（回退下标恒 < cut），故必然终止；回退点为 0 时不回退——
+    // 宁可保留原截断，也不产出空/仅省略号的正文。
+    loop {
+        let mut next = cut;
+        // 1) 半截链接：切片里有未闭合的 `[`（含结尾停在 `[...`）→ 退回它之前。
+        if let Some(i) = last_unclosed(&chars[..next], '[', ']') {
             if i > 0 {
-                cut = i;
+                next = i;
             }
         }
+        // 2) 再逐个检查开括号：结尾停在未闭合的 【「（( 里也退回它之前。
+        for (open, close) in [('【', '】'), ('「', '」'), ('（', '）'), ('(', ')')] {
+            if let Some(i) = last_unclosed(&chars[..next], open, close) {
+                if i > 0 {
+                    next = i;
+                }
+            }
+        }
+        if next == cut {
+            break;
+        }
+        cut = next;
     }
-    // 回退点为 0 时不回退：宁可保留原截断，也不产出空/仅省略号的正文。
     let mut s: String = chars[..cut].iter().collect();
     s.push('…');
     s
@@ -995,9 +1005,17 @@ mod tests {
 
     #[test]
     fn truncate_point_rolls_back_to_safe_boundary() {
-        // 1) 截断点落在 markdown 链接中间 → 退回 `[S1` 之前，不留半截 `](`。
+        // 1) 截断点落在 markdown 链接中间：切片 = 150长 + `[S1](https`，
+        // `[` 已被 `]` 闭合 → 实际由 `(` 规则触发，退回 `(` 之前、完整保留 `[S1]` 标签。
         let t = truncate_point(&format!("{}[S1](https://x.y)", "长".repeat(150)));
         assert!(!t.contains("]("), "不得留下未闭合的半截链接：{t}");
+        assert!(t.contains("[S1]"), "由 `(` 规则回退，链接标签应完整保留：{t}");
+        assert!(t.ends_with('…'));
+        assert!(t.chars().count() <= 161, "≤160 字 + 省略号");
+        // 1b) 切片 = 158长 + `[S`：`(` 在切窗之外，只有 `[` 规则能回退 →
+        // 结果不得再含 `[`（删掉 `[` 分支本断言即红，锁死该分支的覆盖）。
+        let t = truncate_point(&format!("{}[S1](url)", "长".repeat(158)));
+        assert!(!t.contains('['), "唯一由 `[` 规则回退的路径不得留下未闭合 `[`：{t}");
         assert!(t.ends_with('…'));
         assert!(t.chars().count() <= 161, "≤160 字 + 省略号");
         // 2) 截断点落在未闭合 `【` 内 → 退回 `【浮生` 之前。
@@ -1005,5 +1023,17 @@ mod tests {
         assert!(!t.contains('【'), "不得结尾停在未闭合开括号里：{t}");
         assert!(t.ends_with('…'));
         assert!(t.chars().count() <= 161);
+    }
+
+    #[test]
+    fn truncate_point_rechecks_brackets_until_fixed_point() {
+        // 交叉嵌套：切片里 `【…】` 已闭合、`「` 未闭合 → 按序回退一遍只退到 `「`
+        // 之前（152），留下悬空 `【甲`；必须回退到 cut 不再变化（不动点），
+        // 第二轮才能看到 `【` 重新变成未闭合并退到 150。
+        let t = truncate_point(&format!("{}【甲「乙】{}", "长".repeat(150), "尾".repeat(20)));
+        assert!(!t.contains('【'), "一轮回退后 `【` 重新暴露，必须继续回退：{t}");
+        assert!(!t.contains('「'), "不得结尾停在未闭合开括号里：{t}");
+        assert!(t.ends_with('…'));
+        assert!(t.chars().count() <= 161, "≤160 字 + 省略号");
     }
 }
