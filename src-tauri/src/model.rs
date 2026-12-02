@@ -55,3 +55,23 @@ pub struct GuideSection {
     pub title: String,
     pub points: Vec<Point>,
 }
+
+/// 一个敌方心法的奇穴识别结果；unknown_slots 为未命中槽数。
+#[derive(Debug, Clone)]
+pub struct TalentHit {
+    pub class: String,
+    pub talents: Vec<String>,
+    pub unknown_slots: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TalentEntry {
+    pub name: String,
+    pub points: Vec<Point>,
+}
+
+/// talents.json 里一个心法桶：{"talents": [...]}。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct TalentGuide {
+    pub talents: Vec<TalentEntry>,
+}
