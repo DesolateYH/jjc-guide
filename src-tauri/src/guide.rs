@@ -135,6 +135,7 @@ impl GuideEngine {
             enemies.iter().position(|e| *e == h.class).unwrap_or(usize::MAX)
         });
         let section = self.talent_section(&ordered);
+        // 防御性：hits 非空时组头必然产出，此分支实际不可达。
         if !section.points.is_empty() {
             card.sections.insert(0, section);
         }
@@ -161,6 +162,8 @@ impl GuideEngine {
     }
 
     fn talent_section(&self, hits: &[TalentHit]) -> GuideSection {
+        // 不能复用 add_labelled_point：它会 strip_known_label 吃掉正文自带的
+        // 「奇穴：」「爆发：」前缀（data/talents.json 实有 6+2 条），且奇穴正文不加标签。
         fn push(points: &mut Vec<Point>, seen: &mut HashSet<String>, p: Point) {
             if seen.insert(p.text.clone()) {
                 points.push(p);
@@ -460,10 +463,20 @@ mod tests {
         e.talents.insert(
             "综合".into(),
             TalentGuide {
-                talents: vec![TalentEntry {
-                    name: "承华".into(),
-                    points: vec![pt("没点承华时要么带免控要么解掉剑气")],
-                }],
+                talents: vec![
+                    TalentEntry {
+                        name: "青阳".into(),
+                        points: vec![Point {
+                            text: "综合侧青阳要点".into(),
+                            source: "https://example.com/zy".into(),
+                            freshness: "苍生赛季".into(),
+                        }],
+                    },
+                    TalentEntry {
+                        name: "承华".into(),
+                        points: vec![pt("没点承华时要么带免控要么解掉剑气")],
+                    },
+                ],
             },
         );
         e
@@ -554,6 +567,22 @@ mod tests {
         // 未命中槽：占位一条，多槽合并计数。
         assert!(texts.iter().any(|t| t.contains("【未知槽位】") && t.contains("×2")));
         assert!(texts.iter().any(|t| t.contains("【暂缺】")));
+        // unknown = 1：精确文案，不带 ×（只锁 ×2 不够）。
+        let one = engine_with_talents().build_with_talents(
+            "冰蓬",
+            &["天策".into()],
+            "未知",
+            &[hit("天策", &[], 1)],
+        );
+        let one_sec = section(&one, "对方奇穴针对性应对");
+        assert!(
+            one_sec
+                .points
+                .iter()
+                .any(|p| p.text == "【未知槽位】：识别未命中 → 该层应对【暂缺】"),
+            "unknown=1 必须精确等于无 × 文案"
+        );
+        assert!(!one_sec.points.iter().any(|p| p.text.contains('×')));
     }
 
     #[test]
@@ -568,6 +597,34 @@ mod tests {
         assert!(GuideEngine { talents: HashMap::new(), ..engine() }
             .talent_points("天策", "青阳")
             .is_empty());
+    }
+
+    #[test]
+    fn talent_points_unions_class_and_comprehensive_bucket() {
+        // spec §4 是并集（心法桶 ∪ 综合桶，心法在前），不是 fallback：
+        // 「青阳」在两桶各有不同文本，两边都必须返回。
+        let e = engine_with_talents();
+        let pts = e.talent_points("天策", "青阳");
+        assert_eq!(pts.len(), 2, "并集：心法桶与综合桶的要点都要返回");
+        assert_eq!(pts[0].text, "灭在奇穴【青阳】支持下有 5s 免控。", "心法桶那条在前");
+        assert_eq!(pts[1].text, "综合侧青阳要点", "综合桶那条随后");
+        assert_eq!(pts[1].source, "https://example.com/zy");
+        assert_eq!(pts[1].freshness, "苍生赛季");
+        // 顺序对调（综合在前）或丢桶（只查综合 / 心法命中就 shadow 综合）都算回归。
+    }
+
+    #[test]
+    fn talent_section_prefixes_points_without_bracket() {
+        // 正文不含【奇穴名】时走 format!("{bracketed}{}") 追加前缀分支（生产主力路径）。
+        let card = engine_with_talents().build_with_talents(
+            "冰蓬",
+            &["天策".into()],
+            "未知",
+            &[hit("天策", &["承华"], 0)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        let p = sec.points.iter().find(|p| p.text.contains("承华")).expect("承华要点");
+        assert_eq!(p.text, "【承华】没点承华时要么带免控要么解掉剑气");
     }
 
     #[test]
@@ -586,8 +643,15 @@ mod tests {
             &[hit("天策", &["青阳", "青阳"], 0)],
         );
         let sec = section(&card, "对方奇穴针对性应对");
-        let count = sec.points.iter().filter(|p| p.text.contains("青阳")).count();
+        // 只数心法桶那条同文本（并集下综合桶的青阳是另一条不同文本，不参与去重计数）。
+        let count = sec
+            .points
+            .iter()
+            .filter(|p| p.text == "灭在奇穴【青阳】支持下有 5s 免控。")
+            .count();
         assert_eq!(count, 1, "同文本只保留一次（沿用 add_labelled_point 去重语义）");
+        let union = sec.points.iter().filter(|p| p.text.contains("综合侧青阳要点")).count();
+        assert_eq!(union, 1, "综合桶那条也只出现一次");
     }
 
     #[test]
