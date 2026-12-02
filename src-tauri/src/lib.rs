@@ -114,6 +114,8 @@ pub fn run() {
             commands::manual_analyze,
             commands::push_message,
             commands::hotkey_status,
+            commands::analyze_talents,
+            commands::assign_talent,
         ])
         .setup(|app| {
             let data_dir = resolve_data_dir(app.handle());
