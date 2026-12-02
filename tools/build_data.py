@@ -258,13 +258,27 @@ def _collect_class_names(kb: str):
                     names.add(os.path.splitext(fn)[0])
     return names
 
+# JX3 稳定门派/心法全名词汇，KB 正文大量出现，与关键词表同为硬编码先例。
+# 类名词表只有文件 stem（短别名），门派全名/心法全名两段都匹配不上（11A v2）。
+FACTION_NAMES = ("天策", "纯阳", "万花", "七秀", "少林", "藏剑", "五毒", "唐门", "明教",
+                 "丐帮", "苍云", "长歌", "霸刀", "蓬莱", "凌雪阁", "衍天宗", "药宗",
+                 "北天药宗", "刀宗", "万灵", "万灵山庄", "段氏")
+SPEC_FULL_NAMES = ("云裳心经", "补天诀", "補天诀", "隐龙诀", "灵素", "离经易道",
+                   "花间游", "冰心诀", "惊羽诀", "天罗诡道", "傲血战意", "铁牢律",
+                   "北傲诀", "孤锋诀", "山海心訣", "山海心诀")
+
 def _is_scoped_point(text: str, class_names) -> bool:
     """综合桶正文以「门派/心法/模式」前缀开头 → 非心法无关，剔除。
     实测（原产物 1450 点）：原 4 形态命中 299，形态 5 再 +92 → 共 391；
     连碎片名规则共移除 501 点（与碎片名重叠 11）。
-    形态：类名开头（霸刀北傲诀：/天策破重围…）、前 12 字内含类名
+    形态 6/7（11A v2）补的缺口：类名词表 = KB 文件 stem（`奶秀`/`冰心` 等短别名），
+    门派全名（`七秀云裳心经：…`）与心法全名（`【五毒·補天訣】…`）都漏，
+    实测综合桶残留 86 点，由 FACTION_NAMES/SPEC_FULL_NAMES 兜住。
+    形态（共 7）：类名开头（霸刀北傲诀：/天策破重围…）、前 12 字内含类名
     （冰心防断疗：/衍天宗太玄经：）、X·Y：、X（Y）：、
-    【门派·心法】括号前缀（括内含类名才滤，奇穴名括号放行）。"""
+    【门派·心法】括号前缀（首括内含类名才滤，奇穴名括号放行）、
+    门派/心法全名裸起始（仅 startswith，不扫全文，聚合行 `…万花#离经易道#…` 不中）、
+    首括含门派/心法全名（只看 `^【…】` 首括）。"""
     if any(text.startswith(c) for c in class_names):
         return True
     m = re.match(r"^.{0,12}?[：:]", text)
@@ -274,8 +288,12 @@ def _is_scoped_point(text: str, class_names) -> bool:
         return True
     if re.match(r"^[一-龥]{2,6}（[^）]{2,8}）[：:]", text):
         return True
-    m = re.match(r"^【([^】]*)】", text)
-    if m and any(c in m.group(1) for c in class_names):
+    bm = re.match(r"^【([^】]*)】", text)   # 形态 5/7 共用首括提取
+    if bm and any(c in bm.group(1) for c in class_names):   # 形态 5
+        return True
+    if any(text.startswith(n) for n in FACTION_NAMES + SPEC_FULL_NAMES):   # 形态 6
+        return True
+    if bm and any(n in bm.group(1) for n in FACTION_NAMES + SPEC_FULL_NAMES):   # 形态 7
         return True
     return False
 
