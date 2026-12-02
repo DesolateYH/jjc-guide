@@ -20,7 +20,7 @@
 2. field 白名单在 `preventDefault` 之后：未知 data-field 时按键被静默吞（当前不可达）——白名单可前移。
 3. Escape 注释「退出」不成立：无 blur 处理——要么 `input.blur()` 要么改注释。
 4. （更早遗留）e.code 替代 e.key（非 QWERTY 布局）；热键保存 seq 防护；后端 duplicate 判定/`hotkey_status` 具名结构体（误诊「被占用 vs 配置非法 vs 同键」）。
-| 4 | LastAnalysis + TalentState | ✅(接线修复中) | ✅ | ✅+加固 `1c29e10` | `b1ffeda`+`1c29e10` |
+| 4 | LastAnalysis + TalentState | ✅ | ✅ | ✅+加固 `1c29e10`+接线 `8619a66` | `b1ffeda`+`1c29e10`+`8619a66` |
 
 ### Task 4 评审记录（Ready to merge → 加固轮 → 接线轮）
 - 质量评审 6 条 Recommendations 已分流：**#1 seq 竞态** → 后端 `<=`+`reset` 保留 seq（`1c29e10`）+ 前端 `talentSeq++`（计划 Task 8）；**#2 闸门/归属校验** → 计划 Task 7；**#4 归属排序** → 计划 Task 6；**#5 record_scan 消费** → 计划 Task 7；#3/#6 记档。
