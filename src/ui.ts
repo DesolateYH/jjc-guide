@@ -376,9 +376,10 @@ export function renderPicker(
   };
   urlInput.addEventListener("change", () => void saveNapcat({ url: urlInput.value.trim() }));
   tokenInput.addEventListener("change", () => void saveNapcat({ token: tokenInput.value.trim() }));
-  groupInput.addEventListener("change", () => {
+  groupInput.addEventListener("change", (e) => {
     const v = groupInput.value.trim();
     if (!/^\d{1,20}$/.test(v)) {
+      e.stopPropagation(); // 阻止冒泡到 bar 的 clearHint/applyNow，保住提示
       showHint("群号需为纯数字");
       return;
     }
