@@ -55,3 +55,18 @@ def test_mismatched_rects_and_names_raise(tmp_path):
         crop_talent_icons.crop_panel(
             str(shot), [(0, 0, 0, 20)], ["青阳"], "天策", str(tmp_path / "o")
         )
+
+
+def test_out_of_bounds_and_edge_and_empty_name(tmp_path):
+    shot = tmp_path / "panel.png"
+    make_shot(str(shot))
+    out = tmp_path / "talent_icons"
+    # 越界：x+w 超出 100 宽 → ValueError
+    with pytest.raises(ValueError):
+        crop_talent_icons.crop_panel(str(shot), [(90, 90, 20, 20)], ["青阳"], "天策", str(out))
+    # 恰好贴边（80+20 == 100）必须放行——锁住 `>` 而非 `>=` 的边界语义
+    entries = crop_talent_icons.crop_panel(str(shot), [(80, 80, 20, 20)], ["贴边"], "天策", str(out))
+    assert entries[0]["name"] == "贴边"
+    # 空名（strip 后为空）→ ValueError
+    with pytest.raises(ValueError):
+        crop_talent_icons.crop_panel(str(shot), [(10, 10, 20, 20)], ["  "], "天策", str(out))
