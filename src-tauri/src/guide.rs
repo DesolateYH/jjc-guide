@@ -10,6 +10,21 @@ const LABEL_TALENT: &str = "奇穴：";
 const LABEL_CONTROL: &str = "控制链：";
 const LABEL_HEAL: &str = "减疗：";
 const LABEL_FOUR: &str = "四维：";
+/// 单个奇穴在小节内最多展示的要点数（实测 p50=1、max=15；>5 的仅 15 个奇穴）。
+const MAX_POINTS_PER_TALENT: usize = 5;
+/// 单条要点最大字符数（实测 p50=129、p90=256、max=817；>160 的 881/3427）。
+const MAX_POINT_CHARS: usize = 160;
+
+/// 按字符数截断（中文安全），超限加省略号。
+fn truncate_point(text: &str) -> String {
+    if text.chars().count() <= MAX_POINT_CHARS {
+        return text.to_string();
+    }
+    let mut s: String = text.chars().take(MAX_POINT_CHARS).collect();
+    s.push('…');
+    s
+}
+
 const KNOWN_LABELS: [&str; 7] = [
     LABEL_GRAB,
     LABEL_COUNTER,
@@ -204,7 +219,9 @@ impl GuideEngine {
                     );
                     continue;
                 }
-                for p in found {
+                // cap + 截断只作用于本奇穴的要点行；组头、【暂缺】占位、
+                // unknown_slots 行不走这里（它们本来就短）。
+                for p in found.into_iter().take(MAX_POINTS_PER_TALENT) {
                     // 用 starts_with 判「这条要点已归属该奇穴」：中部提及没有
                     // 任何归属标记，平坦分组下前缀是唯一归属信号（控制器裁决）。
                     let text = if p.text.starts_with(&bracketed) {
@@ -215,7 +232,7 @@ impl GuideEngine {
                     push(
                         &mut points,
                         &mut seen,
-                        Point { text, source: p.source.clone(), freshness: p.freshness.clone() },
+                        Point { text: truncate_point(&text), source: p.source.clone(), freshness: p.freshness.clone() },
                     );
                 }
             }
@@ -850,5 +867,49 @@ mod tests {
             "不得渲染成双前缀"
         );
         assert_eq!(p.source, "https://example.com/head", "source 原样透传");
+    }
+
+    #[test]
+    fn talent_section_caps_points_and_truncates_long_text() {
+        let mut e = engine_with_talents();
+        {
+            let g = e.talents.get_mut("天策").unwrap();
+            // fixture 已有 1 条短要点；再加 3 短 + 1 长 + 4 短 = 共 9 条，cap=5 只留前 5（含长）。
+            for i in 0..3 {
+                g.talents[0].points.push(Point {
+                    text: format!("第{i}条青阳短要点。"),
+                    source: String::new(),
+                    freshness: String::new(),
+                });
+            }
+            g.talents[0].points.push(Point {
+                text: "长".repeat(300),
+                source: String::new(),
+                freshness: String::new(),
+            });
+            for i in 4..8 {
+                g.talents[0].points.push(Point {
+                    text: format!("第{i}条青阳短要点。"),
+                    source: String::new(),
+                    freshness: String::new(),
+                });
+            }
+        }
+        let card = e.build_with_talents(
+            "冰蓬", &["天策".into()], "未知", &[hit("天策", &["青阳"], 0)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        let ky: Vec<&str> = sec
+            .points
+            .iter()
+            .map(|p| p.text.as_str())
+            .filter(|t| t.contains("青阳"))
+            .collect();
+        assert_eq!(ky.len(), 5, "cap=5：9 条只留前 5");
+        let long = ky.iter().find(|t| t.starts_with("【青阳】长")).expect("长要点在前 5 内且被截断");
+        assert_eq!(long.chars().count(), 161, "前缀+正文截到 160 字再加省略号");
+        assert!(long.ends_with('…'));
+        assert!(ky.iter().any(|t| t.contains("第2条")), "前 5 应含第 2 条");
+        assert!(!ky.iter().any(|t| t.contains("第4条")), "第 4 条起应被 cap 丢弃");
     }
 }
