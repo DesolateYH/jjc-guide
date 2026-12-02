@@ -138,7 +138,7 @@ impl GuideEngine {
             enemies.iter().position(|e| *e == h.class).unwrap_or(usize::MAX)
         });
         let section = self.talent_section(&ordered);
-        // 防御性：hits 非空时组头必然产出，此分支实际不可达。
+        // 兜底：hits 非空但全是空组时（守卫 continue），整节无点，不插入小节。
         if !section.points.is_empty() {
             card.sections.insert(0, section);
         }
@@ -174,6 +174,9 @@ impl GuideEngine {
         }
         let mut points: Vec<Point> = Vec::new();
         for hit in hits {
+            if hit.talents.is_empty() && hit.unknown_slots == 0 {
+                continue; // 空组不产出悬空组头（assign 上游已拦零识别，防 API 直调）
+            }
             // 去重按组作用域：每个敌人的组自含 seen，否则第二个敌人的
             // 【未知槽位】/同文本要点会被第一个组吞掉（质量评审真 bug）。
             let mut seen: HashSet<String> = HashSet::new();
@@ -715,5 +718,137 @@ mod tests {
         let card = e.build_with_talents("冰蓬", &["天策".into()], "未知", &[hit("天策", &["青阳"], 0)]);
         assert!(section(&card, "对方奇穴针对性应对").points.iter().any(|p| p.text.contains("【暂缺】")));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn empty_hit_group_emits_no_dangling_header() {
+        // 全空 hits（无奇穴、无未知槽）：不产出小节（空组守卫 + 空节兜底）。
+        let card = engine_with_talents().build_with_talents(
+            "冰蓬",
+            &["天策".into()],
+            "未知",
+            &[hit("天策", &[], 0)],
+        );
+        assert!(
+            !card.sections.iter().any(|s| s.title == "对方奇穴针对性应对"),
+            "空组不得产出悬空组头"
+        );
+        // 混入空组：有内容组照常产出，空组自己的组头不出现。
+        let card = engine_with_talents().build_with_talents(
+            "策藏",
+            &["天策".into(), "藏剑".into()],
+            "未知",
+            &[hit("天策", &["青阳"], 1), hit("藏剑", &[], 0)],
+        );
+        let texts: Vec<&str> = section(&card, "对方奇穴针对性应对")
+            .points
+            .iter()
+            .map(|p| p.text.as_str())
+            .collect();
+        assert!(texts.contains(&"对 天策 的奇穴应对："));
+        assert!(
+            !texts.contains(&"对 藏剑 的奇穴应对："),
+            "空组的悬空组头不得出现"
+        );
+    }
+
+    #[test]
+    fn cross_bucket_duplicate_text_kept_once() {
+        // 同一段文本同时在心法桶与综合桶（真实数据 492 条 (奇穴名,text) 跨桶重复）：
+        // talent_points 并集必须去重，且保留先到的心法桶那条。
+        let mut e = engine_with_talents();
+        {
+            let g = e.talents.get_mut("天策").unwrap();
+            g.talents[0].points.push(Point {
+                text: "跨桶同文要点".into(),
+                source: "https://example.com/class-side".into(),
+                freshness: "苍生赛季".into(),
+            });
+        }
+        {
+            let g = e.talents.get_mut("综合").unwrap();
+            g.talents[0].points.push(Point {
+                text: "跨桶同文要点".into(),
+                source: "https://example.com/generic-side".into(),
+                freshness: "旧赛季需复核".into(),
+            });
+        }
+        let pts = e.talent_points("天策", "青阳");
+        assert_eq!(
+            pts.iter().filter(|p| p.text == "跨桶同文要点").count(),
+            1,
+            "心法桶与综合桶同文本只保留一次"
+        );
+        assert_eq!(
+            pts.iter().find(|p| p.text == "跨桶同文要点").unwrap().source,
+            "https://example.com/class-side",
+            "保留心法桶那条（并集顺序：心法桶在前）"
+        );
+    }
+
+    #[test]
+    fn phantom_class_group_sorted_to_the_end() {
+        // class 不在 enemies 里 → 排序键 usize::MAX → 垫底（不是按输入序或 0）。
+        let card = engine_with_talents().build_with_talents(
+            "策藏",
+            &["天策".into(), "藏剑".into()],
+            "未知",
+            &[hit("不存在的门派", &["探梅"], 0), hit("天策", &["青阳"], 0)],
+        );
+        let texts: Vec<&str> = section(&card, "对方奇穴针对性应对")
+            .points
+            .iter()
+            .map(|p| p.text.as_str())
+            .collect();
+        let tian = texts.iter().position(|t| *t == "对 天策 的奇穴应对：").expect("天策组头");
+        let phantom = texts
+            .iter()
+            .position(|t| *t == "对 不存在的门派 的奇穴应对：")
+            .expect("幻影组头");
+        assert!(phantom > tian, "幻影组必须排在正常组之后");
+        let last_header = texts
+            .iter()
+            .rposition(|t| t.starts_with("对 ") && t.ends_with(" 的奇穴应对："))
+            .expect("至少一个组头");
+        assert_eq!(
+            texts[last_header], "对 不存在的门派 的奇穴应对：",
+            "幻影组头必须是最后一个组头"
+        );
+    }
+
+    #[test]
+    fn already_bracketed_point_keeps_text_without_double_prefix() {
+        // starts_with 的 true 分支：正文已以自身【奇穴名】开头 → 原样保留，
+        // 否则会渲染成 【X】【X】…（真实数据 77 条以自身名字开头）。
+        let mut e = engine_with_talents();
+        {
+            let g = e.talents.get_mut("天策").unwrap();
+            g.talents[0].points.push(Point {
+                text: "【青阳】开头即标记的要点".into(),
+                source: "https://example.com/head".into(),
+                freshness: "苍生赛季".into(),
+            });
+        }
+        let card = e.build_with_talents(
+            "冰蓬",
+            &["天策".into()],
+            "未知",
+            &[hit("天策", &["青阳"], 0)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        let p = sec
+            .points
+            .iter()
+            .find(|p| p.text.contains("开头即标记"))
+            .expect("起点已标记的要点");
+        assert_eq!(
+            p.text, "【青阳】开头即标记的要点",
+            "已以【奇穴名】开头的原文原样保留，不叠加前缀"
+        );
+        assert!(
+            !sec.points.iter().any(|p| p.text.contains("【青阳】【青阳】")),
+            "不得渲染成双前缀"
+        );
+        assert_eq!(p.source, "https://example.com/head", "source 原样透传");
     }
 }
