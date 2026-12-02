@@ -335,12 +335,13 @@ def test_talents_json_artifact():
     assert total >= 1
     # 规模与已知样例锚点：防「正则退化仍全绿」。
     assert len(data) >= 20, f"桶数塌缩：{len(data)}"
-    known = False
-    for bucket in data.values():
-        for entry in bucket["talents"]:
-            if entry["name"] == "承华" and any("没点承华" in p["text"] for p in entry["points"]):
-                known = True
-    assert known, "已知条件句「没点承华」应存在于产物"
+    # 已知条件句锚点：原承华/没点承华 样例源句为「冰心防断疗：…」（类名前缀），
+    # 被综合桶净化正确过滤——改用必然存活的乘龙样例（源句以【碧海逍遥】开头，非门派前缀）。
+    known = any(
+        entry["name"] == "乘龙" and any("不点乘龙" in p["text"] for p in entry["points"])
+        for bucket in data.values() for entry in bucket["talents"]
+    )
+    assert known, "已知条件句「不点乘龙」应存在于产物"
     # 去重契约：任意桶内同奇穴不得有重复 text。
     for bucket in data.values():
         for entry in bucket["talents"]:
@@ -381,3 +382,48 @@ def test_parse_talents_missing_path_raises(tmp_path):
     import pytest
     with pytest.raises(FileNotFoundError):
         build_data.parse_talents(str(tmp_path / "nope-kb"))
+
+
+def test_comprehensive_bucket_filters_scoped_and_junk(tmp_path):
+    kb = tmp_path / "kb"
+    (kb / "06-组合打法").mkdir(parents=True)
+    # 「类名前缀 → 过滤」需要非空 class_names：补一个类文件（真实 KB 中 冰心
+    # 位于 03-远程职业、非 00- 开头），否则 _collect_class_names 返回空集，
+    # 类名规则永远不命中——这是计划样例本身的缺口，断言按计划原样保留。
+    (kb / "03-远程职业").mkdir(parents=True)
+    (kb / "03-远程职业" / "冰心.md").write_text("占位\n", encoding="utf-8")
+    (kb / "06-组合打法" / "x.md").write_text(
+        "- 冰心防断疗：没点承华时先处理。\n"      # 类名前缀 → 过滤
+        "- 模式·测试：没点青阳时改。\n"            # X·Y： → 过滤
+        "- 武学修复（PVP 相关）：没点青阳时改。\n"  # X（Y）： → 过滤
+        "- 奇穴第一层该怎么点。\n"                # 碎片名 → 整条目跳过
+        "- 奇穴技能有哪些。\n"                    # 碎片名 → 整条目跳过
+        "- 没点青阳时：灭没有免控。\n"            # 通用条件句 → 保留
+        "\n", encoding="utf-8")
+    out = build_data.parse_talents(str(kb))
+    zh = out["综合"]["talents"]
+    names = {e["name"] for e in zh}
+    assert "青阳" in names, "通用条件句必须保留"
+    assert "第一层" not in names and "技能" not in names, "碎片名必须剔除"
+    texts = [p["text"] for e in zh for p in e["points"]]
+    assert any("没点青阳时" in t for t in texts)
+    assert not any(t.startswith("冰心防断疗") for t in texts)
+    assert not any("武学修复" in t for t in texts)
+    import re as _re
+    assert not any(_re.match(r"^[一-龥]{2,4}·", t) for t in texts)
+
+
+def test_comprehensive_bucket_scoped_and_junk_free():
+    # 真实产物锚点：综合桶零门派前缀、零碎片名（变异时必须红）。
+    import json, os, re
+    base = os.path.join(os.path.dirname(__file__), "..", "..", "data")
+    with open(os.path.join(base, "talents.json"), encoding="utf-8") as f:
+        data = json.load(f)
+    with open(os.path.join(base, "classes.json"), encoding="utf-8") as f:
+        cls_names = set(json.load(f).keys())
+    zh = data.get("综合", {"talents": []})["talents"]
+    assert zh, "综合桶不应为空"
+    for e in zh:
+        assert not build_data._is_junk_composite_name(e["name"]), f"碎片名: {e['name']}"
+        for p in e["points"]:
+            assert not build_data._is_scoped_point(p["text"], cls_names), f"{e['name']}: {p['text'][:40]}"
