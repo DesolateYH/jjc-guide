@@ -1112,6 +1112,8 @@ git commit -m "feat: add push button with send feedback on overlay"
 
 ### Task 8: 前端 — NapCat 设置区块
 
+> **执行期改写**：原方案是 dragbar ⚙ 按钮 + 独立 `#settings` 面板；但并行任务已把热键设置行做进了 `renderPicker`（picker 即设置区），独立面板会重复且风格分裂。改为 **NapCat 四行 + 启用开关直接并入 picker**（`settings-divider` 分隔），保存走 `set_config`，`onHotkey` 字段联合类型扩为含 `"push_hotkey"`（`next` 构造区分 `cfg.napcat.push_hotkey` 路径），`onNapcat` 回调保存后刷新 `pushBtn` 显隐。token 行 `type="password"`、群号行 `inputmode="numeric"`。以下原文仅存档，以本注记为准。
+
 **Files:**
 - Modify: `src/main.ts`
 - Modify: `src/overlay.css`
