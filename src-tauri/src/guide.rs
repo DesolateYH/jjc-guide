@@ -99,12 +99,15 @@ impl GuideEngine {
         let classes: HashMap<String, ClassGuide> = serde_json::from_str(&rd("classes.json")).unwrap_or_default();
         let matchups: Vec<MatchupGuide> = serde_json::from_str(&rd("matchups.json")).unwrap_or_default();
         let generic: GenericGuide = serde_json::from_str(&rd("generic.json")).unwrap_or_default();
-        // talents.json 缺失或损坏时静默降级为空表（spec §8）。
+        // 缺失：静默降级（spec §8）；损坏：stderr 打日志便于 Task 11 排查，仍降级不报错。
         let talents: HashMap<String, TalentGuide> =
-            std::fs::read_to_string(PathBuf::from(data_dir).join("talents.json"))
-                .ok()
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_default();
+            match std::fs::read_to_string(PathBuf::from(data_dir).join("talents.json")) {
+                Ok(s) => serde_json::from_str(&s).unwrap_or_else(|e| {
+                    eprintln!("[jjc-guide] talents.json 解析失败，奇穴应对降级为【暂缺】：{e}");
+                    HashMap::new()
+                }),
+                Err(_) => HashMap::new(),
+            };
         Self { combos, classes, matchups, generic, talents }
     }
 
@@ -142,8 +145,8 @@ impl GuideEngine {
         card
     }
 
-    /// 查询一个心法下某个奇穴的应对要点：先查心法桶，再查「综合」桶（对所有心法生效）。
-    /// 缺失返回空 vec，由调用方降级为【暂缺】。
+    /// 查询一个心法下某个奇穴的应对要点：心法桶与「综合」桶取**并集**（心法桶在前），
+    /// 综合桶对所有心法生效（spec §4）。缺失返回空 vec，由调用方降级为【暂缺】。
     pub fn talent_points(&self, class_name: &str, talent_name: &str) -> Vec<Point> {
         let mut out = Vec::new();
         let mut seen = HashSet::new();
@@ -170,8 +173,10 @@ impl GuideEngine {
             }
         }
         let mut points: Vec<Point> = Vec::new();
-        let mut seen: HashSet<String> = HashSet::new();
         for hit in hits {
+            // 去重按组作用域：每个敌人的组自含 seen，否则第二个敌人的
+            // 【未知槽位】/同文本要点会被第一个组吞掉（质量评审真 bug）。
+            let mut seen: HashSet<String> = HashSet::new();
             push(
                 &mut points,
                 &mut seen,
@@ -197,7 +202,9 @@ impl GuideEngine {
                     continue;
                 }
                 for p in found {
-                    let text = if p.text.contains(&bracketed) {
+                    // 用 starts_with 判「这条要点已归属该奇穴」：中部提及没有
+                    // 任何归属标记，平坦分组下前缀是唯一归属信号（控制器裁决）。
+                    let text = if p.text.starts_with(&bracketed) {
                         p.text.clone()
                     } else {
                         format!("{bracketed}{}", p.text)
@@ -557,9 +564,10 @@ mod tests {
         let sec = section(&card, "对方奇穴针对性应对");
         let texts: Vec<&str> = sec.points.iter().map(|p| p.text.as_str()).collect();
         assert_eq!(texts[0], "对 天策 的奇穴应对：");
-        // KB 里已含【青阳】的原文不重复加前缀，出处/时效原样保留。
+        // KB 原文中部提及【青阳】，starts_with 判 false → 加前缀（控制器裁决的预期代价，
+        // 形成双提及；source/freshness 原样保留）。
         let ky = sec.points.iter().find(|p| p.text.contains("青阳")).unwrap();
-        assert_eq!(ky.text, "灭在奇穴【青阳】支持下有 5s 免控。");
+        assert_eq!(ky.text, "【青阳】灭在奇穴【青阳】支持下有 5s 免控。");
         assert_eq!(ky.source, "https://example.com/q");
         assert_eq!(ky.freshness, "苍生赛季");
         // 无 KB 条目：保留奇穴名 + 【暂缺】（spec §6）。
@@ -644,10 +652,11 @@ mod tests {
         );
         let sec = section(&card, "对方奇穴针对性应对");
         // 只数心法桶那条同文本（并集下综合桶的青阳是另一条不同文本，不参与去重计数）。
+        // starts_with 裁决连带：原文中部提及【青阳】→ 判 false → 加前缀，期望文本随之带前缀。
         let count = sec
             .points
             .iter()
-            .filter(|p| p.text == "灭在奇穴【青阳】支持下有 5s 免控。")
+            .filter(|p| p.text == "【青阳】灭在奇穴【青阳】支持下有 5s 免控。")
             .count();
         assert_eq!(count, 1, "同文本只保留一次（沿用 add_labelled_point 去重语义）");
         let union = sec.points.iter().filter(|p| p.text.contains("综合侧青阳要点")).count();
@@ -670,6 +679,41 @@ mod tests {
         );
         let sec = section(&card, "对方奇穴针对性应对");
         assert!(sec.points.iter().any(|p| p.text.contains("【暂缺】")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_classes_each_keep_their_own_unknown_slot_line() {
+        let card = engine_with_talents().build_with_talents(
+            "策藏",
+            &["天策".into(), "藏剑".into()],
+            "未知",
+            &[hit("天策", &["青阳"], 1), hit("藏剑", &["探梅"], 1)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        let texts: Vec<&str> = sec.points.iter().map(|p| p.text.as_str()).collect();
+        let tian = texts.iter().position(|t| *t == "对 天策 的奇穴应对：").expect("天策组头");
+        let cang = texts.iter().position(|t| *t == "对 藏剑 的奇穴应对：").expect("藏剑组头");
+        assert!(tian < cang, "组头按 enemies 顺序");
+        assert_eq!(
+            texts.iter().filter(|t| t.starts_with("【未知槽位】")).count(),
+            2,
+            "每组必须自带占位行——section 级去重曾吞掉第二个（评审真 bug）"
+        );
+    }
+
+    #[test]
+    fn corrupt_talents_json_degrades_to_empty() {
+        let dir = std::env::temp_dir().join(format!("jjc-corrupt-talents-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["combos.json", "classes.json", "matchups.json", "generic.json"] {
+            std::fs::write(dir.join(f), "{}").unwrap();
+        }
+        std::fs::write(dir.join("talents.json"), "{ not valid json").unwrap();
+        let e = GuideEngine::load(dir.to_str().unwrap());
+        assert!(e.talents.is_empty(), "损坏必须降级为空，不 panic");
+        let card = e.build_with_talents("冰蓬", &["天策".into()], "未知", &[hit("天策", &["青阳"], 0)]);
+        assert!(section(&card, "对方奇穴针对性应对").points.iter().any(|p| p.text.contains("【暂缺】")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
