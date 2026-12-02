@@ -53,3 +53,9 @@
 - 记档不修：debug_assert 幽灵心法、`find` 首条同名的隐式契约（建议 Task 5 测试断言桶内名唯一）、contains vs starts_with 取舍（57% 正文含中部括号，盲改会破坏去重）、综合桶伪名/跨职业正文过滤（最终评审决策点）。
 - **量级观察（Task 8/最终评审）**：并集后单奇穴最长 4031 字、35 组超 1000 字、837/3427 条含 `**`/反引号/URL——悬浮窗必须截断（Task 5 已记给 Task 8）。
 - **标题字符串耦合**：ui.ts `=== "对方奇穴针对性应对"` 与 guide.rs 字面量无测试保护——记给最终评审（后端提 pub const 或前端断言）。
+
+### Task 9 闭环（c9e520b）+ Task 7/8 评审记录
+- **Task 9 ✅ 闭环**：`41ae2a8` → 两行硬化 `c9e520b`（空名断言 match= 锁自己分支 + strip 后判重），controller 亲跑验收：24 绿、["a"," a"] 拒绝、变异禁用 guard 必红。
+- **Task 7 质量评审 Yes**（79 绿/clippy 0/锁序无嵌套）→ 小修执行中：seq 注释诚实化（等 seq 拦得住、in-flight 下一 seq 靠主线程串行，改 async 需 epoch）、图标库错误加下一步指引、拒绝 assign("未知")、last_card 不刷新注释。记档：async 化、capture 错误文案、阈值边界测试、assign 先消费 pending、epoch 计数器、可测片段抽取、seq 引导（webview reload）、OnceLock 缓存。
+- **Task 8 质量评审 With fixes** → 修复执行中（归属后自动展开长攻略=控制器决策、assignTalent epoch 守卫、trigger-talent-analyze 补 talentScan=null、CSS 死字号、any→类型、aria）。**12 项人工验收清单已存评审报告，Task 11 时与 plan Step 6 合并执行**（含：双击防重、扫描中点归属+热键 A 的竞态、0/9 全未知、字体缩放、热键配置回归、macOS 录屏拒绝）。
+- **Task 6 第二份质量评审 With fixes（真 bug）**：section 级 seen 吞掉第二个敌人的【未知槽位】行（隔离实测复现）+ contains→starts_with + 变异证明的测试缺口（前缀格式分支、==1 分支、多心法 fixture、损坏 talents.json）→ **等覆盖补强任务完成后派修复轮**（同文件防冲突）。跨任务记档：单奇穴最多 17 条/4031 字的展示截断（最终评审决策点）。
