@@ -1580,7 +1580,12 @@ pub struct TalentGuide {
         if hits.is_empty() {
             return card;
         }
-        let section = self.talent_section(hits);
+        // 按 enemies 顺序重排（稳定排序；不在 enemies 中的防御性地排到末尾）。
+        let mut ordered = hits.to_vec();
+        ordered.sort_by_key(|h| {
+            enemies.iter().position(|e| *e == h.class).unwrap_or(usize::MAX)
+        });
+        let section = self.talent_section(&ordered);
         if !section.points.is_empty() {
             card.sections.insert(0, section);
         }
