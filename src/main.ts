@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./overlay.css";
-import { renderCard, renderPicker, whenClassIconsReady, pendingNapcatSave, renderTalentBar, renderTalentError, type TalentScan } from "./ui";
+import { renderCard, renderPicker, whenClassIconsReady, pendingNapcatSave, renderTalentBar, renderTalentError, type TalentScan, type TalentMetrics } from "./ui";
 
 const root = document.getElementById("app")!;
 // 同步建立外壳：拖动条 + 折叠按钮常驻，选择器在上、攻略卡在下。
@@ -37,7 +37,7 @@ let current: any = null;
 let latestMetrics: unknown = null;
 let talentSeq = 0;
 let talentScan: TalentScan | null = null;
-let talentMetrics: any = null;
+let talentMetrics: TalentMetrics | null = null;
 // 推送配置快照（启动时读取）与最近一次推送结果行；cfg 为模块级，
 // 任何 set_config 前都基于同一份快照合并，避免写回旧值。
 let cfg: any = null;
@@ -87,19 +87,33 @@ function refreshTalentBar(): void {
     talentMetrics && talentMetrics.seq === talentScan.seq
       ? `耗时 ${talentMetrics.ms}ms · 槽位档案 ${talentMetrics.slot_profile}`
       : "";
-  void renderTalentBar(el, talentScan, (current as any)?.enemies ?? [], detail, assignTalent);
+  void renderTalentBar(el, talentScan, current?.enemies ?? [], detail, assignTalent);
 }
 
 async function assignTalent(cls: string): Promise<void> {
   const el = document.getElementById("talent-bar")!;
+  const epoch = talentSeq; // 捕获不自增：只有热键/picker 的重置才会让 talentSeq++
   try {
     const card: any = await invoke("assign_talent", { className: cls });
+    if (epoch !== talentSeq) return; // 期间发生了阵容重置/新扫描，丢弃过期归属结果
     current = card;
     talentScan = null;
     talentMetrics = null;
     renderCurrent();
     refreshTalentBar();
+
+    // 归属成功即展开长攻略：新小节是本次操作的可见结果（评审 Task 8 Important #1，控制器决策）。
+    if (current?.sections?.some((s: any) => s.title === "对方奇穴针对性应对")) {
+      const toggle = document.querySelector<HTMLButtonElement>("#toggle-guide");
+      const long = document.querySelector<HTMLElement>(".long-guide");
+      if (toggle && long && long.hidden) {
+        long.hidden = false;
+        toggle.textContent = "收起完整攻略";
+        toggle.setAttribute("aria-expanded", "true");
+      }
+    }
   } catch (e) {
+    if (epoch !== talentSeq) return;
     renderTalentError(el, String(e));
   }
 }
@@ -302,9 +316,10 @@ listen("trigger-talent-analyze", () => {
   const el = document.getElementById("talent-bar")!;
   el.innerHTML = "";
   talentMetrics = null;
+  talentScan = null;
   const seq = ++talentSeq;
-  invoke("analyze_talents", { seq })
-    .then((res: any) => {
+  invoke<TalentScan>("analyze_talents", { seq })
+    .then((res: TalentScan) => {
       if (seq !== talentSeq) return; // 只应用最后一次结果（spec §8）
       talentScan = res;
       refreshTalentBar();
