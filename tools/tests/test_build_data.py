@@ -403,6 +403,11 @@ def test_comprehensive_bucket_filters_scoped_and_junk(tmp_path):
         "- 【冰心·云裳心经】没点青阳时改。\n"      # 形态5：括内含类名 → 过滤
         "- 【青阳】没点青阳时：灭没有免控。\n"      # 形态5：奇穴名括号（无类名）→ 保留
         "- 没点青阳时：灭没有免控。\n"            # 通用条件句 → 保留
+        # 形态6/7（11A v2）：门派全名/心法全名不在类名词表（文件 stem 是短别名）。
+        "- 七秀云裳心经：没点青阳时改。\n"        # 裸门派前缀 → 过滤
+        "- 万花离经易道：没点太素九针时把自济留着。\n"  # 裸心法全名前缀 → 过滤
+        "- 【五毒·補天訣】没点青阳时改。\n"        # 首括含门派（括内无类名）→ 过滤
+        "- 【武学调整】万花#离经易道#修复，没点青阳时再改。\n"  # 聚合行：首括非门派、裸起始非门派 → 保留
         "\n", encoding="utf-8")
     out = build_data.parse_talents(str(kb))
     zh = out["综合"]["talents"]
@@ -417,6 +422,27 @@ def test_comprehensive_bucket_filters_scoped_and_junk(tmp_path):
     assert any(t.startswith("【青阳】") for t in texts), "奇穴名括号必须保留"
     import re as _re
     assert not any(_re.match(r"^[一-龥]{2,4}·", t) for t in texts)
+    # 形态6/7（11A v2）：门派/心法全名前缀必须过滤。
+    assert not any(t.startswith("七秀云裳心经") for t in texts), "裸门派前缀必须过滤"
+    assert not any(t.startswith("万花离经易道") for t in texts), "裸心法全名前缀必须过滤"
+    assert not any(t.startswith("【五毒") for t in texts), "首括含门派必须过滤"
+    # 精确性：真聚合行（首括=武学调整、裸起始非门派）必须保留。
+    assert any(t.startswith("【武学调整】") for t in texts), "聚合行必须保留"
+
+
+def test_scoped_point_faction_and_spec_full_names():
+    # 形态6/7（11A v2）：类名词表只有 KB 文件 stem（短别名），门派全名/心法全名
+    # 两段都匹配不上——实测综合桶残留 86 点，需独立词汇表兜住。
+    cls = {"奶秀", "花间"}   # 短别名：与「七秀云裳心经」「万花离经易道」均不重叠
+    # 裸前缀（startswith only，形态6）
+    assert build_data._is_scoped_point("七秀云裳心经：没点青阳时改。", cls)
+    assert build_data._is_scoped_point("万花离经易道：把太素九针融入自济。", cls)
+    # 首括含门派/心法（仅看 ^【…】，形态7）
+    assert build_data._is_scoped_point("【五毒·補天訣】没点青阳时改。", cls)
+    assert build_data._is_scoped_point("【七秀·云裳心经】没点青阳时改。", cls)
+    # KEEP：首括=武学调整、裸起始非门派——聚合行不得误伤
+    assert not build_data._is_scoped_point("【武学调整】万花#离经易道#修复。", cls)
+    assert not build_data._is_scoped_point("没点青阳时：灭没有免控。", cls)
 
 
 def test_scoped_point_shape5_braced_faction_prefix():
