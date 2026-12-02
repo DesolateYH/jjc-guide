@@ -106,22 +106,31 @@ python tools\build_data.py --kb "D:\path\to\kb-j3"
 ## 8. 对方奇穴面板截图（新功能：识别对方奇穴）
 
 「识别对方奇穴」链路（第二个热键，默认 `Ctrl+Shift+T`）需要标定奇穴面板槽位并裁切图标模板。
-代码已就绪（`talent_profiles` / `data/talent_icons/` / `tools/crop_talent_icons.py`），
-在拿到下面两样东西之前该链路会返回「未配置该分辨率的奇穴面板槽位」——热键 A 主流程不受影响。
+相关接线已就绪（配置字段 `talent_profiles`、裁切工具 `tools/crop_talent_icons.py`、
+输出目录 `data/talent_icons/` 由工具按需创建）；
+在收到截图之前，按奇穴识别热键（默认 `Ctrl+Shift+T`）会提示
+「未配置 {分辨率} 的奇穴面板槽位，请提供该分辨率的奇穴面板截图做标定」——
+主阵容识别热键 A（默认 `Ctrl+Shift+G`）的流程完全不受影响。
 
 需要：
 
 1. **2-3 张打开对方奇穴面板的原始 PNG**（不同心法各一张，如天策、冰心、蓬莱）：
    - 与心法三槽截图同口径：原始 PNG、目标分辨率（1920x1032 / 1920x1080 或你的实际分辨率）、UI 缩放一致；
+   - 每张图注明分辨率 / UI 缩放比例 / 全屏或窗口——奇穴档案目前只按分辨率区分，缩放不同需单独标定（同第 3 节要求）；
    - 面板完整可见、奇穴图标无遮挡/无鼠标悬停高亮；
-   - 文件名 ASCII、放 `fixtures-incoming/` 或直接给路径。
-2. 收到后我会：标定各槽位像素坐标写入 `src-tauri/src/config.rs` 的 `default_talent_profiles()`
-   （带归一化回算测试），再用 `tools/crop_talent_icons.py` 从截图裁出
-   `data/talent_icons/<心法>/<奇穴名>.png` + `talent_icons.json`，最后补真实截图回归
-   （流程对齐 `docs/recognition-calibration.md`，目标题槽命中 ≥ 90%）。
+   - 文件名含心法与序号、ASCII，如 `talent_panel_tiance_01.png`；心法名用 `data/classes.json` 的写法（天策 / 冰心 / 蓬莱），放 `fixtures-incoming/` 或直接给路径；
+   - 每个心法一张面板只覆盖当前点法的 9 个槽；如方便，每个心法多给 1 张不同点法（不强制）。
 
-奇穴名清单不用单独提供：裁切时按面板实际点法逐槽标注即可，名字需与
-`data/talents.json` 的 key 用词一致（可先 `python3.13 -c "import json;print(list(json.load(open('data/talents.json')).keys()))"` 查看心法桶）。
+每张图建议附一行槽位奇穴名清单（按从上到下/从左到右顺序，槽位 1..N 各对应一个名字，一行一个）——
+不附也行，但我会按图标逐槽辨认，辨认不确定的槽会标注出来。
+奇穴名用词需与 `data/talents.json` 对应心法桶里 `talents[].name` 一致
+（注意：顶层 key 是心法桶，奇穴名在 `talents[].name`）。
+
+收到截图后我会：标定各槽位像素坐标并新增 `src-tauri/src/config.rs` 的 `default_talent_profiles()`
+（带归一化回算测试），再用 `tools/crop_talent_icons.py` 从截图裁出
+`data/talent_icons/<心法>/<奇穴名>.png` + `talent_icons.json`，最后补真实截图回归
+（标定流程与三槽一致，记录将追加到 `docs/recognition-calibration.md`，回归集内目标题槽命中 ≥ 90%）。
+模板落盘后需重启应用才会被加载。
 
 ## 最小可用交付顺序
 
