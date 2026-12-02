@@ -46,3 +46,10 @@
 - pytest/Pillow 用 `python3.13`（默认 python3 无 pytest）
 - kb-j3 实际路径 `~/orca/projects/kb-j3`（build_data 需传 `--kb`）
 - 分支 `impl/jjc-guide`；并行会话 NapCat 推送计划可能执行——冲突规则见计划文档开头「代码冲突」节
+
+### Task 6 评审记录（Yes + 覆盖补强）
+- 质量评审 Ready-to-merge: Yes（重排/幽灵心法/前缀/占位逐分支实测、75 绿、clippy 0）。
+- 2 Important 测试缺口（并集语义、前缀追加分支）→ 补强任务执行中（含 unknown==1 文案断言 + 两行防误改注释）。
+- 记档不修：debug_assert 幽灵心法、`find` 首条同名的隐式契约（建议 Task 5 测试断言桶内名唯一）、contains vs starts_with 取舍（57% 正文含中部括号，盲改会破坏去重）、综合桶伪名/跨职业正文过滤（最终评审决策点）。
+- **量级观察（Task 8/最终评审）**：并集后单奇穴最长 4031 字、35 组超 1000 字、837/3427 条含 `**`/反引号/URL——悬浮窗必须截断（Task 5 已记给 Task 8）。
+- **标题字符串耦合**：ui.ts `=== "对方奇穴针对性应对"` 与 guide.rs 字面量无测试保护——记给最终评审（后端提 pub const 或前端断言）。
