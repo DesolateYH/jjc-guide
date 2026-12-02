@@ -448,6 +448,7 @@ export function renderPicker(
 
 export type TalentSlot = { name: string | null; score: number; matched: boolean };
 export type TalentScan = { seq: number; slots: TalentSlot[]; assigned: string[] };
+export type TalentMetrics = { seq: number; ms: number; slots: unknown[]; slot_profile: string };
 
 // 归属条：识别成功未归属时显示三选一 + 槽位分数折叠详情（spec §7）。
 export function renderTalentBar(
@@ -474,7 +475,7 @@ export function renderTalentBar(
         }</div>`
     )
     .join("");
-  root.innerHTML = `<div class="talent-bar">
+  root.innerHTML = `<div class="talent-bar" role="status" aria-live="polite">
     <div class="talent-title">识别到奇穴（${matched}/${scan.slots.length} 槽）：${escapeHtml(names.join("、"))} — 这套奇穴属于？</div>
     <div class="talent-btns">${
       buttons || `<span class="hint">无可归属的敌方心法，请先识别阵容</span>`
