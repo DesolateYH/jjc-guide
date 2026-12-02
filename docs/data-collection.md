@@ -103,6 +103,26 @@ python tools\build_data.py --kb "D:\path\to\kb-j3"
 - 是否允许安装 Rust/Tauri 构建工具，或由你运行 `cargo tauri dev` 并把
   DevTools console 的 `analysis ms:` 输出发回。
 
+## 8. 对方奇穴面板截图（新功能：识别对方奇穴）
+
+「识别对方奇穴」链路（第二个热键，默认 `Ctrl+Shift+T`）需要标定奇穴面板槽位并裁切图标模板。
+代码已就绪（`talent_profiles` / `data/talent_icons/` / `tools/crop_talent_icons.py`），
+在拿到下面两样东西之前该链路会返回「未配置该分辨率的奇穴面板槽位」——热键 A 主流程不受影响。
+
+需要：
+
+1. **2-3 张打开对方奇穴面板的原始 PNG**（不同心法各一张，如天策、冰心、蓬莱）：
+   - 与心法三槽截图同口径：原始 PNG、目标分辨率（1920x1032 / 1920x1080 或你的实际分辨率）、UI 缩放一致；
+   - 面板完整可见、奇穴图标无遮挡/无鼠标悬停高亮；
+   - 文件名 ASCII、放 `fixtures-incoming/` 或直接给路径。
+2. 收到后我会：标定各槽位像素坐标写入 `src-tauri/src/config.rs` 的 `default_talent_profiles()`
+   （带归一化回算测试），再用 `tools/crop_talent_icons.py` 从截图裁出
+   `data/talent_icons/<心法>/<奇穴名>.png` + `talent_icons.json`，最后补真实截图回归
+   （流程对齐 `docs/recognition-calibration.md`，目标题槽命中 ≥ 90%）。
+
+奇穴名清单不用单独提供：裁切时按面板实际点法逐槽标注即可，名字需与
+`data/talents.json` 的 key 用词一致（可先 `python3.13 -c "import json;print(list(json.load(open('data/talents.json')).keys()))"` 查看心法桶）。
+
 ## 最小可用交付顺序
 
 1. **你发的那张雪地图原始文件**（或保存路径）——目前没有落到磁盘，无法按它精确标定
@@ -110,3 +130,4 @@ python tools\build_data.py --kb "D:\path\to\kb-j3"
 3. 确认游戏是 1920×1032 窗口 / 1920×1080 全屏 / 其他分辨率
 4. 其他分辨率/UI 缩放样本（可选）
 5. 确认当前 kb-j3 是否最新；如有更新再给路径
+6. 对方奇穴面板截图 2-3 张（新功能标定，见第 8 节）
