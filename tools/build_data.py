@@ -260,8 +260,11 @@ def _collect_class_names(kb: str):
 
 def _is_scoped_point(text: str, class_names) -> bool:
     """综合桶正文以「门派/心法/模式」前缀开头 → 非心法无关，剔除。
-    形态（实测 234/1450 命中）：类名开头（霸刀北傲诀：/天策破重围…）、
-    前 12 字内含类名（冰心防断疗：/衍天宗太玄经：）、X·Y：、X（Y）：。"""
+    实测（原产物 1450 点）：原 4 形态命中 299，形态 5 再 +92 → 共 391；
+    连碎片名规则共移除 501 点（与碎片名重叠 11）。
+    形态：类名开头（霸刀北傲诀：/天策破重围…）、前 12 字内含类名
+    （冰心防断疗：/衍天宗太玄经：）、X·Y：、X（Y）：、
+    【门派·心法】括号前缀（括内含类名才滤，奇穴名括号放行）。"""
     if any(text.startswith(c) for c in class_names):
         return True
     m = re.match(r"^.{0,12}?[：:]", text)
@@ -271,6 +274,9 @@ def _is_scoped_point(text: str, class_names) -> bool:
         return True
     if re.match(r"^[一-龥]{2,6}（[^）]{2,8}）[：:]", text):
         return True
+    m = re.match(r"^【([^】]*)】", text)
+    if m and any(c in m.group(1) for c in class_names):
+        return True
     return False
 
 _JUNK_NAME_LAYER_RE = re.compile(r"^第[一二三四五六七八九十]+[层重套]")
@@ -279,7 +285,8 @@ _JUNK_NAME_KEYWORDS = ("选择", "推荐", "代码", "技能", "体系", "数量
 
 def _is_junk_composite_name(name: str) -> bool:
     """综合桶里的句子碎片名（实测 27 个第X层式 + 47 个关键词式）。
-    仅用于综合桶；真实奇穴名零命中（类桶名验证见测试）。"""
+    判据仅用于综合桶：类桶同形条目（如丐帮「第一重」，实测 58 名/216 次命中）
+    不受此判据过滤、也不受影响。"""
     if _JUNK_NAME_LAYER_RE.match(name):
         return True
     if name in _JUNK_NAME_KEYWORDS:
