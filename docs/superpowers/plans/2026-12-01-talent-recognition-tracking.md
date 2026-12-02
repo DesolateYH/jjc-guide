@@ -27,7 +27,13 @@
 - 复审阻断项：`reset()` 未接线（生产两行仍 `= default()` 归零）→ 计划 8a′ + 接线修复执行中，验收 = 生产区 grep 零命中 + 68 绿 + clippy 0。
 - **记档（不修）**：首个 B 扫描在途时按 A（last_seq 仍 0）的 seq=1 残留竞态——概率极低、Task 8 前端 `talentSeq++` 兜底、根治需 epoch（抓图前取 generation，识别后比对）。若未来前端 guard 失效则升级。
 - **记档（Task 7 注意）**：计划里 `record_scan` 返回 false → `Err("扫描结果已过期…")` 分支，在接线后才真正可能触发；Task 7 执行时确认该文案路径。
-| 5 | talents.json 提取管道 | [ ] | [ ] | [ ] | — |
+| 5 | talents.json 提取管道 | ✅ | ✅ | ✅+去重修复 `30a0386` | `1622950`+`4a4a0c8`+`30a0386` |
+
+### Task 5 评审遗留（Approved，记档）
+- Minor #6 打印文案（`talents=26` 实为桶数）、#8 `速查` 误杀 1 条数值行——不修。
+- **#7 markdown 残留（22% 条目含 `**`/反引号/URL，最长 817 字）→ Task 8 展示层处理**（截断/清理，不改抽取口径）。
+- Recommendations：Task 7 后可做「可达性对账」（识别图标名 vs 产物 key 的命中率指标）；point 粒度过大时在 `talent_points` 或展示层截断。
+- 冗余 `import pytest`（函数内）——后续顺手清。
 | 6 | GuideEngine 奇穴小节拼装 | [ ] | [ ] | [ ] | — |
 | 7 | analyze_talents / assign_talent 命令 | [ ] | [ ] | [ ] | — |
 | 8 | 前端奇穴链路（归属条/小节/指标） | [ ] | [ ] | [ ] | — |
