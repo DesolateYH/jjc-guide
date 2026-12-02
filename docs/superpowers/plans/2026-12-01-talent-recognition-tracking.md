@@ -64,3 +64,10 @@
 - 第三评审（隔离 worktree，75 绿/clippy 0/变异实测）：Yes。**Task 11 硬门禁（数据契约）**：`综合` 桶实为全库名字索引——530/1001 名不在任何心法桶、367/1450 条正文以「门派·心法」开头、名字含碎片（选择/层数与数/代码/推荐）→ 真实输出出现「毒经分组挂花间内容」「奶毒分组挂冰心内容」。**Task 11 必须：净化综合桶（只留心法无关条目或加适用心法过滤）+ 数据测试断言（正文不以门派标签开头、名字非句子碎片），否则特性带错内容上线。**
 - 合并到 Task 6 修复轮的项（等覆盖补强完成后执行，同文件防冲突）：① section 级 seen → 按组作用域（第二份评审真 bug：吞第二个敌人的【未知槽位】行）② contains→starts_with（归属标记）③ 多心法双未知槽 fixture 测试 ④ 损坏 talents.json 测试 ⑤ load 解析失败 eprintln（两份评审同提）⑥ talent_points doc「先…再…」→「并集（心法桶在前）」⑦ 空组头防御注释。
 - 记档 Minor：跨桶同文本去重测试、幻影类排序测试（unwrap_or(0) 变异全绿）、Point::plain helper、小节长度上限（3敌×4奇穴≈30点压首屏——与「展示截断」合并为最终评审 UX 决策点）、去重键是否改 (奇穴名,text)（明教共享句有意为之，知道即可）。
+
+### 修复轮落地（2026-12-02）
+- **Task 7 已闭环**：跟进 `4b6882b`（seq 注释诚实化 / 图标库错误指引 / 拒绝 assign("未知") / last_card 注释）——controller 亲验 4 处 grep 各 1 命中 + cargo 81 绿。verdict 本为 Yes。
+- **Task 6 修复 `c7452c0`**：① seen 按组作用域（真 bug：双敌占位行）② contains→starts_with（controller 裁决采纳，标记正确性>压缩）③ 损坏 JSON eprintln ④ 空组守卫 ⑤ doc 并集措辞 ⑥ 5 新测试；双变异自证（seen 移外→红、改回 contains→红）；86 全绿。复审运行中。
+- **Task 8 修复 `dfbb6f5`**：自动展开（控制器决策）+ epoch 守卫（捕获不自增）+ talentScan=null + CSS 死字号 + TalentMetrics 类型 + aria/focus-visible；tsc 0 / cargo 81 / pytest 24；唯一偏离 = invoke<TalentScan>(...) 泛型形式（类型所需）。复审运行中。
+- **Task 10 修复**：运行中（Critical 现状口径 + 4 Important + 顺手 Minor）。
+- 三份 Task 6 评审的共同裁决已固化进计划 Step 6；数据契约门禁（综合桶净化）挂 Task 11。

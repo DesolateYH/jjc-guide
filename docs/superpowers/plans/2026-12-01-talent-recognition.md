@@ -1686,6 +1686,41 @@ git add src-tauri/src/model.rs src-tauri/src/guide.rs
 git commit -m "feat: talent counter section via build_with_talents"
 ```
 
+- [ ] **Step 6: 质量评审修复（去重作用域 + 归属标记 + 观测性）**
+
+> 三份质量评审合并裁决（controller）：**真 bug** = section 级 `seen` 吞掉第二个敌人的【未知槽位】行（隔离实测复现）；**`contains`→`starts_with` 采纳**——平坦分组下前缀是唯一归属信号，中段提及必须打标（真实样本：渊冰组出现霸刀开篇内容且无标记）；既往反对意见（明教共享句去重）由「每组独立去重 + 各自前缀不同」化解；量级问题归数据层（Task 11 门禁，已记档）。
+
+**6a. `talent_section`：`seen` 从函数体移进 `for hit` 循环**（每组独立去重）。组头跨组类名天然不同，不受影响。修复：两敌各 1 未命中槽时第二组的占位行不再被吞。
+
+**6b. 前缀判断 `p.text.contains(&bracketed)` → `p.text.starts_with(&bracketed)`**：已以前缀开头的不重复叠加；中段提及的补前缀（组内唯一归属标记）。
+
+**6c. `load` 的 talents 解析失败加 `eprintln!`**（缺失仍静默，spec §8；两份评审同提——Task 11 重生成 2MB 文件时一个括号错了否则静默全灭）：
+
+```rust
+        let talents: HashMap<String, TalentGuide> =
+            match std::fs::read_to_string(PathBuf::from(data_dir).join("talents.json")) {
+                Ok(s) => serde_json::from_str(&s).unwrap_or_else(|e| {
+                    eprintln!("[jjc-guide] talents.json 解析失败，奇穴应对将全部降级为【暂缺】：{e}");
+                    HashMap::new()
+                }),
+                Err(_) => HashMap::new(), // 文件缺失：静默降级（spec §8）
+            };
+```
+
+**6d. 空组守卫**：`hit.talents.is_empty() && hit.unknown_slots == 0` 时跳过该组（防 API 直调产出悬空组头；`assign` 上游已拦零识别）。
+
+**6e. `talent_points` doc**：「先查心法桶，再查『综合』桶」→「并集（心法桶在前；综合对所有心法生效）」——防止后来者当 fallback 改错。
+
+**6f. 测试（fixture 改动会波及 union/dedup/content 三处断言——逐一按新语义更新，断言语义不得放宽）**：
+- 新增：双心法 × 各 1 未知槽 fixture → 断言**两组各带自己的**【未知槽位】行（6a 锚点）
+- 新增：**中段提及**文本（含【X】但不以之开头）→ 断言被加前缀（形态如 `【青阳】灭在奇穴【青阳】支持下…`）；**以【X】开头**的文本 → 断言不叠加前缀（6b 双向锚点）
+- 新增：损坏 talents.json（文件存在、JSON 非法）→ `load` 不 panic、talents 空（6c 锚点）
+- 新增：同一 Point 同时入心法桶与综合桶 → `talent_points` 只出 1（跨桶去重是承重的——第三评审变异证明去掉不红）
+- 新增：幻影类（不在 enemies）排最后（`unwrap_or(usize::MAX)` 锚点——第三评审变异证明改 0 不红）
+- 既有断言更新：section 层 exact 文案按加前缀后的新形态改（如 `【青阳】灭在奇穴【青阳】支持下有 5s 免控。`）；`×1` 无乘号、并集含两桶且心法在前、同文本只出一次——**语义全部保留**
+
+**6g. 验证 + Commit：** `cargo test` 全绿（含新增）+ clippy 0；**变异自证至少两条**（贴输出）：① `seen` 移回循环外 → 双组占位测试红；② `starts_with` 改回 `contains` → 中段提及前缀测试红。commit `fix: scope talent dedup per group and mark mid-mention points`，只 add `src-tauri/src/guide.rs`。
+
 ---
 
 ### Task 7: `analyze_talents` / `assign_talent` 命令 + 识别接入
