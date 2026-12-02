@@ -245,6 +245,48 @@ TALENT_LIST_RE = re.compile(r"^\s*(?:[-*]|\d+[.)]|>)\s+(.+)$")
 TALENT_SKIP_DIRS = {"site", "site-assets", ".site-docs", ".subtitles", ".git", "scripts", "docs", "__pycache__"}
 
 
+# --- 综合桶净化（Task 11A，最终评审 Important #2）---
+# 类名集合：与 parse_talents 归属同谓词（CLASS_DIRS 且非 00- 开头的 .md 文件名 stem）。
+def _collect_class_names(kb: str):
+    names = set()
+    for root, dirs, files in os.walk(kb):
+        dirs[:] = sorted(d for d in dirs if d not in TALENT_SKIP_DIRS)
+        for fn in sorted(files):
+            if fn.lower().endswith(".md") and not fn.startswith("00-"):
+                rel = os.path.relpath(os.path.join(root, fn), kb)
+                if rel.split(os.sep)[0] in CLASS_DIRS:
+                    names.add(os.path.splitext(fn)[0])
+    return names
+
+def _is_scoped_point(text: str, class_names) -> bool:
+    """综合桶正文以「门派/心法/模式」前缀开头 → 非心法无关，剔除。
+    形态（实测 234/1450 命中）：类名开头（霸刀北傲诀：/天策破重围…）、
+    前 12 字内含类名（冰心防断疗：/衍天宗太玄经：）、X·Y：、X（Y）：。"""
+    if any(text.startswith(c) for c in class_names):
+        return True
+    m = re.match(r"^.{0,12}?[：:]", text)
+    if m and any(c in m.group(0) for c in class_names):
+        return True
+    if re.match(r"^[一-龥]{2,4}·[一-龥]{2,6}[：:]", text):
+        return True
+    if re.match(r"^[一-龥]{2,6}（[^）]{2,8}）[：:]", text):
+        return True
+    return False
+
+_JUNK_NAME_LAYER_RE = re.compile(r"^第[一二三四五六七八九十]+[层重套]")
+_JUNK_NAME_KEYWORDS = ("选择", "推荐", "代码", "技能", "体系", "数量", "方案",
+                       "精简", "层数", "产生", "耗蓝", "占公共", "后增伤")
+
+def _is_junk_composite_name(name: str) -> bool:
+    """综合桶里的句子碎片名（实测 27 个第X层式 + 47 个关键词式）。
+    仅用于综合桶；真实奇穴名零命中（类桶名验证见测试）。"""
+    if _JUNK_NAME_LAYER_RE.match(name):
+        return True
+    if name in _JUNK_NAME_KEYWORDS:
+        return True
+    return len(name) >= 3 and any(k in name for k in _JUNK_NAME_KEYWORDS)
+
+
 def _talent_names(body: str):
     """从一行正文里抽奇穴名：【】内、奇穴X、没点X 三种模式，去元标记、保序去重。"""
     names = []
@@ -303,6 +345,7 @@ def parse_talents(kb: str):
     """
     if not os.path.isdir(kb):
         raise FileNotFoundError(f"KB 路径不存在：{kb}")   # 与 parse_classes 语义一致，杜绝「成功但空」
+    class_names = _collect_class_names(kb)   # 综合桶净化用（轻量文件名遍历）
     out = {}
     for root, dirs, files in os.walk(kb):
         dirs[:] = sorted(d for d in dirs if d not in TALENT_SKIP_DIRS)
@@ -317,6 +360,12 @@ def parse_talents(kb: str):
                 lines = f.read().splitlines()
             src = _parse_source_table(lines)
             for name, pts in extract_talent_points(lines, src).items():
+                if cls == "综合":
+                    if _is_junk_composite_name(name):
+                        continue
+                    pts = [p for p in pts if not _is_scoped_point(p["text"], class_names)]
+                    if not pts:
+                        continue   # 全被过滤 → 不建条目（保持「条目必有要点」契约）
                 bucket = out.setdefault(cls, {"talents": []})
                 entry = next((e for e in bucket["talents"] if e["name"] == name), None)
                 if entry is None:
