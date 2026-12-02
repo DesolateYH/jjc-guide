@@ -355,7 +355,7 @@ pub fn analyze_talents(
             format!("未配置 {profile_key} 的奇穴面板槽位，请提供该分辨率的奇穴面板截图做标定")
         })?;
     let lib = icons::IconLibrary::try_load(&state.talent_icons_dir, "talent_icons.json")
-        .map_err(|e| format!("奇穴图标库不可用：{e}"))?;
+        .map_err(|e| format!("奇穴图标库不可用（{e}）：请先运行 tools/crop_talent_icons.py 生成 data/talent_icons/"))?;
     let found = recognizer::recognize_slots(&shot, &lib, rects, 0.6);
     let slots: Vec<serde_json::Value> = found
         .iter()
@@ -365,7 +365,9 @@ pub fn analyze_talents(
         .collect();
     let assigned = {
         let mut ts = state.talent.lock().unwrap();
-        // 消费返回值：reset 后迟到的过期扫描不得写 pending / emit（质量评审 Task 4 Rec #5）。
+        // 消费返回值：等 seq 的重放会被拒绝、不写 pending 不 emit（Task 4 Rec #5）。
+        // 注意边界：in-flight 的「更大 seq」在本同步线程模型下无法与 reset 并发
+        // （命令在主线程串行），故未被 seq 检查覆盖也无害；若未来改 async 需引入 epoch。
         if !ts.record_scan(seq, found) {
             return Err(format!("扫描结果已过期（seq {seq}），请重新按奇穴识别热键"));
         }
@@ -393,10 +395,12 @@ pub fn assign_talent(
     let last = state.last.lock().unwrap().clone().ok_or("请先识别阵容")?;
     // 归属目标必须是本局已识别的敌方心法，否则任意字符串都会生成幻影分组；
     // 校验放在 assign 之前，避免无效归属消费掉 pending（质量评审 Task 4 Rec #2）。
-    if !last.enemies.contains(&class_name) {
+    if class_name == "未知" || !last.enemies.contains(&class_name) {
         return Err(format!("「{class_name}」不在本局敌方阵容中"));
     }
     let hits = state.talent.lock().unwrap().assign(&class_name)?;
+    // 有意不刷新 state.last_card：push::build_message 从数据文件重推导、不读 card.sections；
+    // 若未来 push 改读 sections，此处必须同步更新缓存。
     let engine = guide::GuideEngine::load(&state.data_dir);
     Ok(engine.build_with_talents(&last.own, &last.enemies, &last.enemy_type, &hits))
 }
