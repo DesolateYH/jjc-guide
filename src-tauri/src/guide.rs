@@ -10,19 +10,52 @@ const LABEL_TALENT: &str = "奇穴：";
 const LABEL_CONTROL: &str = "控制链：";
 const LABEL_HEAL: &str = "减疗：";
 const LABEL_FOUR: &str = "四维：";
-/// 单个奇穴在小节内最多展示的要点数（实测 p50=1、max=15；>5 的仅 15 个奇穴）。
+/// 单个奇穴在小节内最多展示的要点数（实测 p50=1、max=15；单桶 >5 者 15 个奇穴、
+/// 并集 >5 者 86 个——11A 净化后 32）。cap 作用于心法桶 ∪ 综合桶的并集之后。
 const MAX_POINTS_PER_TALENT: usize = 5;
 /// 单条要点最大字符数（实测 p50=129、p90=256、max=817；>160 的 881/3427）。
 const MAX_POINT_CHARS: usize = 160;
 
 /// 按字符数截断（中文安全），超限加省略号。
+/// 截断点可能落在 markdown 链接 `[S1](url)` 或未闭合的 【「（( 中间，
+/// 截出半截 `](` / 悬空开括号后 cleanPointText 救不回来 → 先退回安全边界。
 fn truncate_point(text: &str) -> String {
     if text.chars().count() <= MAX_POINT_CHARS {
         return text.to_string();
     }
-    let mut s: String = text.chars().take(MAX_POINT_CHARS).collect();
+    let chars: Vec<char> = text.chars().take(MAX_POINT_CHARS).collect();
+    let mut cut = chars.len();
+    // 1) 半截链接：切片里有未闭合的 `[`（含结尾停在 `[...`）→ 退回它之前。
+    if let Some(i) = last_unclosed(&chars[..cut], '[', ']') {
+        if i > 0 {
+            cut = i;
+        }
+    }
+    // 2) 再逐个检查开括号：结尾停在未闭合的 【「（( 里也退回它之前。
+    for (open, close) in [('【', '】'), ('「', '」'), ('（', '）'), ('(', ')')] {
+        if let Some(i) = last_unclosed(&chars[..cut], open, close) {
+            if i > 0 {
+                cut = i;
+            }
+        }
+    }
+    // 回退点为 0 时不回退：宁可保留原截断，也不产出空/仅省略号的正文。
+    let mut s: String = chars[..cut].iter().collect();
     s.push('…');
     s
+}
+
+/// `s` 中最后一个未闭合的 `open`（与 `close` 栈式配对）的下标；全部闭合返回 None。
+fn last_unclosed(s: &[char], open: char, close: char) -> Option<usize> {
+    let mut stack: Vec<usize> = Vec::new();
+    for (i, c) in s.iter().enumerate() {
+        if *c == open {
+            stack.push(i);
+        } else if *c == close {
+            stack.pop();
+        }
+    }
+    stack.pop()
 }
 
 const KNOWN_LABELS: [&str; 7] = [
@@ -909,7 +942,68 @@ mod tests {
         let long = ky.iter().find(|t| t.starts_with("【青阳】长")).expect("长要点在前 5 内且被截断");
         assert_eq!(long.chars().count(), 161, "前缀+正文截到 160 字再加省略号");
         assert!(long.ends_with('…'));
-        assert!(ky.iter().any(|t| t.contains("第2条")), "前 5 应含第 2 条");
+        assert!(ky.contains(&"【青阳】第2条青阳短要点。"), "短要点必须原样保留（精确相等，未被截断）");
         assert!(!ky.iter().any(|t| t.contains("第4条")), "第 4 条起应被 cap 丢弃");
+    }
+
+    #[test]
+    fn talent_section_caps_after_union_of_buckets() {
+        // cap 必须作用在 talent_points 并集之后：心法桶 3 条 + 综合桶 3 条 = 并集 6 条
+        // → 只留 5（心法 3 条全留 + 综合前 2 条，最后 1 条综合被丢）。
+        // 若有人把 take 挪进 talent_points，本测试的「综合桶留 2 丢 1」会失效。
+        let mut e = engine_with_talents();
+        {
+            let g = e.talents.get_mut("天策").unwrap();
+            for i in 0..2 {
+                g.talents[0].points.push(Point {
+                    text: format!("心法侧第{i}条青阳要点。"),
+                    source: String::new(),
+                    freshness: String::new(),
+                });
+            }
+        }
+        {
+            let g = e.talents.get_mut("综合").unwrap();
+            for i in 0..2 {
+                g.talents[0].points.push(Point {
+                    text: format!("综合侧第{i}条青阳要点。"),
+                    source: String::new(),
+                    freshness: String::new(),
+                });
+            }
+        }
+        let card = e.build_with_talents(
+            "冰蓬", &["天策".into()], "未知", &[hit("天策", &["青阳"], 0)],
+        );
+        let sec = section(&card, "对方奇穴针对性应对");
+        let ky: Vec<&str> = sec
+            .points
+            .iter()
+            .map(|p| p.text.as_str())
+            .filter(|t| t.contains("青阳"))
+            .collect();
+        assert_eq!(ky.len(), 5, "并集 6 条 → cap=5");
+        // 心法桶 3 条（原文 + 新增 2 条）全保留。
+        assert!(ky.contains(&"【青阳】灭在奇穴【青阳】支持下有 5s 免控。"));
+        assert!(ky.contains(&"【青阳】心法侧第0条青阳要点。"));
+        assert!(ky.contains(&"【青阳】心法侧第1条青阳要点。"));
+        // 综合桶只留前 2 条，最后 1 条被 cap 丢弃。
+        assert!(ky.contains(&"【青阳】综合侧青阳要点"));
+        assert!(ky.contains(&"【青阳】综合侧第0条青阳要点。"));
+        assert!(!ky.iter().any(|t| t.contains("综合侧第1条")), "综合桶第 3 条应被 cap 丢弃");
+    }
+
+    #[test]
+    fn truncate_point_rolls_back_to_safe_boundary() {
+        // 1) 截断点落在 markdown 链接中间 → 退回 `[S1` 之前，不留半截 `](`。
+        let t = truncate_point(&format!("{}[S1](https://x.y)", "长".repeat(150)));
+        assert!(!t.contains("]("), "不得留下未闭合的半截链接：{t}");
+        assert!(t.ends_with('…'));
+        assert!(t.chars().count() <= 161, "≤160 字 + 省略号");
+        // 2) 截断点落在未闭合 `【` 内 → 退回 `【浮生` 之前。
+        let t = truncate_point(&format!("{}【浮生", "长".repeat(158)));
+        assert!(!t.contains('【'), "不得结尾停在未闭合开括号里：{t}");
+        assert!(t.ends_with('…'));
+        assert!(t.chars().count() <= 161);
     }
 }
