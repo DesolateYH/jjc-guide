@@ -34,11 +34,11 @@
 - **#7 markdown 残留（22% 条目含 `**`/反引号/URL，最长 817 字）→ Task 8 展示层处理**（截断/清理，不改抽取口径）。
 - Recommendations：Task 7 后可做「可达性对账」（识别图标名 vs 产物 key 的命中率指标）；point 粒度过大时在 `talent_points` 或展示层截断。
 - 冗余 `import pytest`（函数内）——后续顺手清。
-| 6 | GuideEngine 奇穴小节拼装 | [ ] | [ ] | [ ] | — |
-| 7 | analyze_talents / assign_talent 命令 | [ ] | [ ] | [ ] | — |
-| 8 | 前端奇穴链路（归属条/小节/指标） | [ ] | [ ] | [ ] | — |
-| 9 | crop_talent_icons.py 工具 | [ ] | [ ] | [ ] | — |
-| 10 | 数据需求文档（面板截图） | [ ] | [ ] | [ ] | — |
+| 6 | GuideEngine 奇穴小节拼装 | ✅ | ✅ | ✅+修复 `f10cbeb` | `9afda22`+`8b900e0`+`ada03af`+`f10cbeb` |
+| 7 | analyze_talents / assign_talent 命令 | ✅ | ✅ | ✅+跟进 `4b6882b` | `c18ec4e`+`4b6882b` |
+| 8 | 前端奇穴链路（归属条/小节/指标） | ✅ | ✅ | ✅+修复 `dfbb6f5` | `76fe25b`+`dfbb6f5` |
+| 9 | crop_talent_icons.py 工具 | ✅ | ✅ | ✅+两轮硬化 `c9e520b` | `b688b6d`+`41ae2a8`+`c9e520b` |
+| 10 | 数据需求文档（面板截图） | ✅ | ✅ | ✅+修复 `d1c0184` | `35b2301`+`d1c0184` |
 | 11 | 标定收尾（阻塞：等用户截图） | — | — | — | 阻塞 |
 | — | 最终整体代码评审 | [ ] | — | — | — |
 
@@ -71,3 +71,7 @@
 - **Task 8 修复 `dfbb6f5`**：自动展开（控制器决策）+ epoch 守卫（捕获不自增）+ talentScan=null + CSS 死字号 + TalentMetrics 类型 + aria/focus-visible；tsc 0 / cargo 81 / pytest 24；唯一偏离 = invoke<TalentScan>(...) 泛型形式（类型所需）。复审运行中。
 - **Task 10 修复**：运行中（Critical 现状口径 + 4 Important + 顺手 Minor）。
 - 三份 Task 6 评审的共同裁决已固化进计划 Step 6；数据契约门禁（综合桶净化）挂 Task 11。
+
+### Task 10 闭环 + 全任务完成（2026-12-02）
+- **Task 10 ✅**：修复 `d1c0184` controller 机械验收全过（错误文案逐字、残留陈述 grep 0、清单结构、热键默认值、单文件）。
+- **Task 1-10 全部闭环**；进入最终整体评审 → 全量回归 → 推送。Task 11 标定保持阻塞（等面板截图），不进本次推送。
