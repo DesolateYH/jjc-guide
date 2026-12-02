@@ -140,7 +140,7 @@ pub struct NapcatConfig {
 ## 6. UI 与交互
 
 - 悬浮窗攻略卡头部按钮组（现有 collapse/fontsize/close）加「推」按钮，复用 `collapse-btn` 样式，`title="发送到 QQ 群"`。
-- 点击流程：按钮进入 loading（防重复点击）→ 成功变 `✓` 约 2s 后复原；失败在卡片内显示一行错误文案。
+- 点击流程：按钮进入 loading（防重复点击，显示「…」）→ 结果落在卡片内 `.push-status` 状态行：成功 `✓ 已发送到群` 约 2s 后自动清除，失败 `发送失败：{原因}` 保留至下次成功（执行期修订：规格原文的「按钮变 ✓」收敛为状态行反馈，计划 Task 8 成文，功能等价）。
 - 全局热键 `Ctrl+Shift+H`：启动时注册在 `lib.rs`（与识别热键并列，handler 内区分快捷键分发）；`set_config` 后注销旧热键、注册新热键；无 `last_card` 时 emit 事件让前端提示"尚无识别结果"。
 - `enabled=false` 时按钮隐藏、热键不注册。
 
