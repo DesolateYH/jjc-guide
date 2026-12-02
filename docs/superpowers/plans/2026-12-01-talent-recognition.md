@@ -1226,6 +1226,108 @@ git commit -m "feat: extract talent counter points from kb-j3 into talents.json"
 
 （`tools/requirements.txt` 若 Task 9 才需要 Pillow，本任务不动它。）
 
+- [ ] **Step 7: 质量评审修复（去重缺陷 + 测试锚点）**
+
+> 质量评审 With fixes：**Important #1** —— `parse_talents` 的 `seen` 在 `extend` 前一次性生成且生成器内从不更新，**同文件重复文本会双入**（当前 KB 恰好未触发，属潜伏缺陷），且合并逻辑零测试覆盖。四个廉价 Minor 一并收（#2 注释撒谎、#3 产物断言太软、#4 静默空返回、#5 dict 别名共享）。
+
+**7a. `parse_talents` 三处修改（代码块整体替换函数体相应段）：**
+
+```python
+def parse_talents(kb: str):
+    """全库扫描 -> {心法: {"talents": [{name, points}]}}。
+
+    归属：02/03/04 职业目录（非 00- 开头）按文件名归心法，其余归「综合」，
+    查询时「综合」对所有心法生效（spec §4）。
+    """
+    if not os.path.isdir(kb):
+        raise FileNotFoundError(f"KB 路径不存在：{kb}")   # 与 parse_classes 语义一致，杜绝「成功但空」
+    out = {}
+    for root, dirs, files in os.walk(kb):
+        dirs[:] = sorted(d for d in dirs if d not in TALENT_SKIP_DIRS)
+        for fn in sorted(files):
+            if not fn.lower().endswith(".md"):
+                continue
+            rel = os.path.relpath(os.path.join(root, fn), kb)
+            top = rel.split(os.sep)[0]
+            stem = os.path.splitext(fn)[0]
+            cls = stem if (top in CLASS_DIRS and not fn.startswith("00-")) else "综合"
+            with open(os.path.join(root, fn), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            src = _parse_source_table(lines)
+            for name, pts in extract_talent_points(lines, src).items():
+                bucket = out.setdefault(cls, {"talents": []})
+                entry = next((e for e in bucket["talents"] if e["name"] == name), None)
+                if entry is None:
+                    entry = {"name": name, "points": []}
+                    bucket["talents"].append(entry)
+                seen = {p["text"] for p in entry["points"]}
+                for p in pts:
+                    if p["text"] not in seen:
+                        entry["points"].append(dict(p))   # dict(p)：解除同名多键的别名共享
+                        seen.add(p["text"])               # 关键修复：去重集合随添加更新
+    return out
+```
+
+（与原实现的差异仅三行：`isdir` 守卫、`for p in pts` 循环 + `seen.add`、`dict(p)` 拷贝。）
+
+**7b. 测试追加（`tools/tests/test_build_data.py`）：**
+
+```python
+def test_talent_dedup_same_file_and_across_files(tmp_path):
+    kb = tmp_path / "kb"
+    (kb / "02-近战职业").mkdir(parents=True)
+    (kb / "06-组合打法").mkdir()
+    # 同文件两行相同文本 → 只留 1 条（seen 随添加更新的回归锚点）。
+    (kb / "02-近战职业" / "天策.md").write_text(
+        "- 没点青阳时灭没有免控。\n- 没点青阳时灭没有免控。\n", encoding="utf-8")
+    # 两个文件同句 → 跨文件仍去重（seen 每文件重建，但 entry 已有该 text）。
+    (kb / "06-组合打法" / "甲.md").write_text(
+        "- 不点乘龙时绝不能提前拆伞。\n", encoding="utf-8")
+    (kb / "06-组合打法" / "乙.md").write_text(
+        "- 不点乘龙时绝不能提前拆伞。\n", encoding="utf-8")
+    out = build_data.parse_talents(str(kb))
+    tq = next(e for e in out["天策"]["talents"] if e["name"] == "青阳")
+    assert len(tq["points"]) == 1, "同文件重复文本必须只留 1 条"
+    cl = next(e for e in out["综合"]["talents"] if e["name"] == "乘龙")
+    assert len(cl["points"]) == 1, "跨文件同句必须去重"
+
+def test_talent_zero_dash_file_goes_to_comprehensive(tmp_path):
+    # 00- 开头文件即使放在职业目录也归「综合」（修 Minor #2：注释曾承诺但无覆盖）。
+    kb = tmp_path / "kb"
+    (kb / "02-近战职业").mkdir(parents=True)
+    (kb / "02-近战职业" / "00-总览.md").write_text(
+        "- 没点破重围时封轻功缺失。\n", encoding="utf-8")
+    out = build_data.parse_talents(str(kb))
+    assert "综合" in out and "天策" not in out
+
+def test_parse_talents_missing_path_raises(tmp_path):
+    import pytest
+    with pytest.raises(FileNotFoundError):
+        build_data.parse_talents(str(tmp_path / "nope-kb"))
+```
+
+`test_talents_json_artifact` 补三条锚点（修 Minor #3，同时锁住去重契约）：
+
+```python
+    # 规模与已知样例锚点：防「正则退化仍全绿」。
+    assert len(data) >= 20, f"桶数塌缩：{len(data)}"
+    known = False
+    for bucket in data.values():
+        for entry in bucket["talents"]:
+            if entry["name"] == "承华" and any("没点承华" in p["text"] for p in entry["points"]):
+                known = True
+    assert known, "已知条件句「没点承华」应存在于产物"
+    # 去重契约：任意桶内同奇穴不得有重复 text。
+    for bucket in data.values():
+        for entry in bucket["talents"]:
+            texts = [p["text"] for p in entry["points"]]
+            assert len(texts) == len(set(texts)), f"{entry['name']} 存在重复 text"
+```
+
+**7c. 验证 + Commit：** `python3.13 -m pytest tools/tests -q` → 17 + 3 新增 = 20 全绿；重跑 `python3.13 tools/build_data.py --kb ~/orca/projects/kb-j3` 后 `git status --porcelain data/` **必须为空**（dict(p) 拷贝与去重修复不改变现有产物——当前 KB 无同文件重复）；提交 `fix: update seen during talent dedup, add pipeline test anchors`。
+
+（评审其余 Minor 不修、记档：#6 打印文案、#7 markdown 残留→Task 8 展示层、#8 `速查` 误杀 1 行、#9 已核对无需动。）
+
 ---
 
 ### Task 6: `GuideEngine` 奇穴小节拼装
