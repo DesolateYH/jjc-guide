@@ -68,5 +68,5 @@ def test_out_of_bounds_and_edge_and_empty_name(tmp_path):
     entries = crop_talent_icons.crop_panel(str(shot), [(80, 80, 20, 20)], ["贴边"], "天策", str(out))
     assert entries[0]["name"] == "贴边"
     # 空名（strip 后为空）→ ValueError
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="奇穴名不能为空"):
         crop_talent_icons.crop_panel(str(shot), [(10, 10, 20, 20)], ["  "], "天策", str(out))

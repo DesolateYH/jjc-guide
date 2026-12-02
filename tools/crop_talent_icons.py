@@ -26,6 +26,7 @@ def crop_panel(shot_path, rects, names, class_name, out_dir):
         raise ValueError("class_name 不能为空")
     if any(sep in class_name for sep in ("/", "\\", "..")):
         raise ValueError(f"class_name 含路径分隔符：{class_name}")
+    names = [n.strip() for n in names]
     if len(set(names)) != len(names):
         raise ValueError(f"奇穴名重复：{names}")
     img = Image.open(shot_path).convert("RGBA")
