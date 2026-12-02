@@ -2489,6 +2489,9 @@ git commit -m "docs: request enemy talent panel screenshots for calibration"
 def test_comprehensive_bucket_filters_scoped_and_junk(tmp_path):
     kb = tmp_path / "kb"
     (kb / "06-组合打法").mkdir(parents=True)
+    # 必须同时建类文件：class_names 为空时「类名前缀→过滤」无从判定（实现轮修正）
+    (kb / "03-远程职业").mkdir(parents=True)
+    (kb / "03-远程职业" / "冰心.md").write_text("# 冰心\n", encoding="utf-8")
     (kb / "06-组合打法" / "x.md").write_text(
         "- 冰心防断疗：没点承华时先处理。\n"      # 类名前缀 → 过滤
         "- 模式·测试：没点青阳时改。\n"            # X·Y： → 过滤
@@ -2525,7 +2528,7 @@ def test_comprehensive_bucket_scoped_and_junk_free():
             assert not build_data._is_scoped_point(p["text"], cls_names), f"{e['name']}: {p['text'][:40]}"
 ```
 
-并**修改既有** `test_talents_json_artifact` 的已知样例锚点：原「承华/没点承华」样例的源句以 `冰心防断疗：` 开头、会被净化正确过滤（其「没点承华」文本只存在于综合桶这一处）→ 改用必然存活的乘龙样例，加注释说明：
+并**修改既有** `test_talents_json_artifact` 的已知样例锚点：原「承华/没点承华」样例的源句以 `冰心防断疗：` 开头、会被净化正确过滤（注：冰心类桶另有承华条目使旧锚点未必红，但换乘龙样例在净化前后均稳绿且语义更准）→ 改用必然存活的乘龙样例：
 
 ```python
     # 已知条件句锚点：原承华/没点承华 样例源句为「冰心防断疗：…」（类名前缀），
@@ -2610,7 +2613,7 @@ def _is_junk_composite_name(name: str) -> bool:
 - [ ] **Step 4: 重建 + 全量验证**
 
 ```bash
-python3.13 -m pytest tools/tests -q        # 预期 27（24 + 3 新增；若承华锚点红按 Step 1 说明更新为乘龙样例）
+python3.13 -m pytest tools/tests -q        # 预期 26（24 + 2 新增——原稿误写 27/3，实为 2 测试；承华锚点按 Step 1 改乘龙样例）
 python3.13 tools/build_data.py --kb ~/orca/projects/kb-j3
 git diff --stat data/                       # 只应 talents.json 变；其余 4 表若有漂移则 git checkout -- data/combos.json data/classes.json data/matchups.json data/generic.json
 python3.13 -m pytest tools/tests -q         # 全绿（含真实产物锚点）
