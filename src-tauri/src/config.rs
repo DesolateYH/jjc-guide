@@ -466,4 +466,21 @@ mod tests {
             Some("analyze")
         );
     }
+
+    #[test]
+    fn talent_profile_entries_roundtrip_and_validate() {
+        let mut profiles = HashMap::new();
+        profiles.insert(
+            "1920x1080".to_string(),
+            vec![SlotRect { x: 0.5, y: 0.5, w: 0.1, h: 0.1 }],
+        );
+        let cfg = Config { talent_profiles: profiles, ..Config::default() };
+        let s = serde_json::to_string(&cfg).unwrap();
+        let back: Config = serde_json::from_str(&s).unwrap();
+        for rects in back.talent_profiles.values() {
+            // 每个槽位必须是合法归一化矩形（标定写入后此断言开始生效）。
+            assert!(rects.iter().all(SlotRect::valid));
+        }
+        assert!((back.talent_profiles["1920x1080"][0].x - 0.5).abs() < 1e-6);
+    }
 }

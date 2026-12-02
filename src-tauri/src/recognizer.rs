@@ -464,4 +464,34 @@ mod tests {
         assert_eq!(got[2].name.as_deref(), Some("测试心法"));
         assert!(got[2].score > 0.99);
     }
+
+    #[test]
+    fn recognizes_seven_of_nine_talent_slots() {
+        let tpl = gradient_template();
+        let lib = lib_with(tpl.clone());
+        let mut shot = RgbaImage::new(900, 120);
+        for px in shot.pixels_mut() {
+            *px = image::Rgba([30, 30, 30, 255]);
+        }
+        // 9 槽等距排列，第 3、6 槽留空（0 基索引 2、5）-> 7 命中 2 未命中。
+        for i in 0..9u32 {
+            if i == 2 || i == 5 {
+                continue;
+            }
+            paste_template(&mut shot, &tpl, 10 + i * 95, 40);
+        }
+        let rects: Vec<SlotRect> = (0..9)
+            .map(|i| SlotRect {
+                x: (10 + i * 95) as f32 / 900.0,
+                y: 40.0 / 120.0,
+                w: 38.0 / 900.0,
+                h: 38.0 / 120.0,
+            })
+            .collect();
+        let got = recognize_slots(&shot, &lib, &rects, 0.6);
+        assert_eq!(got.len(), 9);
+        assert_eq!(got.iter().filter(|m| m.name.is_some()).count(), 7);
+        assert!(got[2].name.is_none() && got[5].name.is_none());
+        assert_eq!(got[2].score, 0.0, "未命中槽 score 归零");
+    }
 }

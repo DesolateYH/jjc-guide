@@ -2,6 +2,7 @@ use crate::config::{Config, SlotRect};
 use crate::model::{GuideCard, TalentHit};
 use crate::recognizer::SlotMatch;
 use crate::{capture, classify, guide, icons, push, recognizer};
+use serde::Serialize;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
@@ -305,6 +306,93 @@ pub fn manual_analyze(
     let card = engine.build(&own, &enemies, enemy_type);
     *state.last_card.lock().unwrap() = Some(card.clone());   // 并行会话的缓存逻辑，保留
     Ok(card)
+}
+
+/// 奇穴扫描结果（发给前端渲染归属条）。
+#[derive(Debug, Clone, Serialize)]
+pub struct TalentScanResult {
+    pub seq: u64,
+    /// 每槽 {name: string|null, score, matched}，与 analysis-metrics 的 slots 同构。
+    pub slots: Vec<serde_json::Value>,
+    /// 已有归属的心法名（前端打 ✓）。
+    pub assigned: Vec<String>,
+}
+
+/// 热键 B：识别当前分辨率标定过的奇穴面板槽位。
+/// 需要先有 LastAnalysis（热键 A / 手动纠正）；无槽位档案或图标库时返回可读错误。
+#[tauri::command]
+pub fn analyze_talents(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    seq: u64,
+) -> Result<TalentScanResult, String> {
+    let t0 = std::time::Instant::now();
+    // 闸门按「存在且至少一个已知心法」判定：空识别（全未知）也写了 Some（Task 4 Step 4），
+    // 单纯 is_none 会让 spec §8 的「请先识别阵容」失效（质量评审 Task 4 Rec #2）。
+    let gate_ok = state
+        .last
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|l| l.enemies.iter().any(|e| e != "未知"));
+    if !gate_ok {
+        return Err("请先识别阵容，再识别奇穴面板".into());
+    }
+    let cfg = state.config.lock().unwrap().clone();
+    let shot = capture::capture_screen()?;
+    let profile_key = format!("{}x{}", shot.width(), shot.height());
+    let rects = cfg
+        .talent_profiles
+        .get(&profile_key)
+        .filter(|r| !r.is_empty() && r.iter().all(SlotRect::valid))
+        .ok_or_else(|| {
+            format!("未配置 {profile_key} 的奇穴面板槽位，请提供该分辨率的奇穴面板截图做标定")
+        })?;
+    let lib = icons::IconLibrary::try_load(&state.talent_icons_dir, "talent_icons.json")
+        .map_err(|e| format!("奇穴图标库不可用：{e}"))?;
+    let found = recognizer::recognize_slots(&shot, &lib, rects, 0.6);
+    let slots: Vec<serde_json::Value> = found
+        .iter()
+        .map(|m| {
+            serde_json::json!({ "name": m.name, "score": m.score, "matched": m.name.is_some() })
+        })
+        .collect();
+    let assigned = {
+        let mut ts = state.talent.lock().unwrap();
+        // 消费返回值：reset 后迟到的过期扫描不得写 pending / emit（质量评审 Task 4 Rec #5）。
+        if !ts.record_scan(seq, found) {
+            return Err(format!("扫描结果已过期（seq {seq}），请重新按奇穴识别热键"));
+        }
+        ts.assigned_classes()
+    };
+    app.emit(
+        "talent-metrics",
+        serde_json::json!({
+            "seq": seq,
+            "ms": t0.elapsed().as_millis(),
+            "slots": slots,
+            "slot_profile": profile_key,
+        }),
+    )
+    .ok();
+    Ok(TalentScanResult { seq, slots, assigned })
+}
+
+/// 把最近一次奇穴扫描归属到某个敌方心法，重建带奇穴小节的攻略卡。
+#[tauri::command]
+pub fn assign_talent(
+    state: State<'_, AppState>,
+    class_name: String,
+) -> Result<GuideCard, String> {
+    let last = state.last.lock().unwrap().clone().ok_or("请先识别阵容")?;
+    // 归属目标必须是本局已识别的敌方心法，否则任意字符串都会生成幻影分组；
+    // 校验放在 assign 之前，避免无效归属消费掉 pending（质量评审 Task 4 Rec #2）。
+    if !last.enemies.contains(&class_name) {
+        return Err(format!("「{class_name}」不在本局敌方阵容中"));
+    }
+    let hits = state.talent.lock().unwrap().assign(&class_name)?;
+    let engine = guide::GuideEngine::load(&state.data_dir);
+    Ok(engine.build_with_talents(&last.own, &last.enemies, &last.enemy_type, &hits))
 }
 
 /// 组装并发送一次推送；同一时刻只放行一个（按钮/热键并发时后者直接报错，防双发）。
