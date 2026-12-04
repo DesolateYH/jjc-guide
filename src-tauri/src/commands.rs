@@ -3,6 +3,7 @@ use crate::model::{GuideCard, TalentHit};
 use crate::recognizer::SlotMatch;
 use crate::{capture, classify, guide, icons, push, recognizer};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
@@ -24,6 +25,36 @@ pub struct TalentState {
     pending: Option<Vec<SlotMatch>>,
     /// 已归属结果，按心法替换、按心法累积。
     assigned: Vec<TalentHit>,
+}
+
+/// 规整手动编辑的奇穴名单：去首尾空白、丢弃空项；全空视为未填写。
+/// `assign_with` 与 `assign_talents` 共用，保证空位数按「实际填写」的槽数计算。
+fn normalize_talent_names(talents: Vec<String>) -> Result<Vec<String>, String> {
+    let talents: Vec<String> = talents
+        .into_iter()
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .collect();
+    if talents.is_empty() {
+        return Err("奇穴名单为空，请至少填写一个奇穴名称".into());
+    }
+    // 手动校正名称最终进入攻略卡文本（前端 innerHTML 渲染），必须在入口拒绝 HTML。
+    if let Some(bad) = talents.iter().find(|name| !is_valid_talent_name(name)) {
+        return Err(format!("奇穴名含非法字符或过长：{bad}"));
+    }
+    Ok(talents)
+}
+
+/// 允许的中文/字母数字与分隔符；长度上限与前端输入框 maxlength 一致。
+fn is_valid_talent_name(name: &str) -> bool {
+    let len = name.chars().count();
+    len > 0
+        && len <= 24
+        && name.chars().all(|c| {
+            c.is_ascii_alphanumeric()
+                || ('\u{4e00}'..='\u{9fff}').contains(&c)
+                || matches!(c, '·' | '・' | '-' | '_' | ' ')
+        })
 }
 
 impl TalentState {
@@ -52,6 +83,22 @@ impl TalentState {
             return Err("未识别到任何奇穴槽位，请检查面板截图与槽位配置".into());
         }
         let unknown_slots = slots.iter().filter(|m| m.name.is_none()).count();
+        self.assigned.retain(|h| h.class != class);
+        self.assigned.push(TalentHit { class: class.into(), talents, unknown_slots });
+        Ok(self.assigned.clone())
+    }
+
+    /// 手动归属：用前端编辑后的奇穴名单替换 `class` 的归属。
+    /// 不要求 pending 存在（允许纯手动录入），但成功后与 `assign` 一致消费 pending，
+    /// 防止同一份扫描结果被再次归属；空名单先报错、不消费 pending。
+    pub fn assign_with(
+        &mut self,
+        class: &str,
+        talents: Vec<String>,
+        unknown_slots: usize,
+    ) -> Result<Vec<TalentHit>, String> {
+        let talents = normalize_talent_names(talents)?;
+        self.pending.take();
         self.assigned.retain(|h| h.class != class);
         self.assigned.push(TalentHit { class: class.into(), talents, unknown_slots });
         Ok(self.assigned.clone())
@@ -405,6 +452,125 @@ pub fn assign_talent(
     Ok(engine.build_with_talents(&last.own, &last.enemies, &last.enemy_type, &hits))
 }
 
+/// 手动归属：前端把编辑后的奇穴名单提交给指定敌方心法，重建攻略卡。
+/// 校验与 `assign_talent` 相同；空位数按面板 9 个槽位减去实际填写数计算。
+#[tauri::command]
+pub fn assign_talents(
+    state: State<'_, AppState>,
+    class_name: String,
+    talents: Vec<String>,
+) -> Result<GuideCard, String> {
+    let last = state.last.lock().unwrap().clone().ok_or("请先识别阵容")?;
+    // 与 assign_talent 同源校验：目标必须是本局已识别的敌方心法，防幻影分组。
+    if class_name == "未知" || !last.enemies.contains(&class_name) {
+        return Err(format!("「{class_name}」不在本局敌方阵容中"));
+    }
+    // 先规整再算空位：空白项不计入已填槽位。
+    let talents = normalize_talent_names(talents)?;
+    let unknown_slots = 9usize.saturating_sub(talents.len());
+    let hits = state
+        .talent
+        .lock()
+        .unwrap()
+        .assign_with(&class_name, talents, unknown_slots)?;
+    // 与 assign_talent 相同：有意不刷新 state.last_card（push 从数据文件重推导）。
+    let engine = guide::GuideEngine::load(&state.data_dir);
+    Ok(engine.build_with_talents(&last.own, &last.enemies, &last.enemy_type, &hits))
+}
+
+/// 奇穴图标与说明数据，供前端渲染奇穴归属面板。
+/// `icons` 键为 `<心法>/<奇穴名>`（同 talent_icons.json 的 id），值为 PNG data URL；
+/// `info` 为 data/talent-info.json 的原始 JSON。数据尚未生成时返回空值，前端照常可用。
+#[derive(Debug, Clone, Serialize)]
+pub struct TalentAssets {
+    pub icons: HashMap<String, String>,
+    pub info: serde_json::Value,
+}
+
+#[tauri::command]
+pub fn get_talent_assets(state: State<'_, AppState>) -> TalentAssets {
+    load_talent_assets(
+        std::path::Path::new(&state.talent_icons_dir),
+        std::path::Path::new(&state.data_dir),
+    )
+}
+
+/// 读取奇穴图标索引 + 说明文件。任一索引缺失/损坏都只记日志并返回空值，
+/// 不阻断前端；单个 PNG 打不开时跳过该图标，其余图标仍可用。
+fn load_talent_assets(
+    icons_dir: &std::path::Path,
+    data_dir: &std::path::Path,
+) -> TalentAssets {
+    let mut icons = HashMap::new();
+    let meta_path = icons_dir.join("talent_icons.json");
+    match std::fs::read_to_string(&meta_path)
+        .map_err(|e| format!("读取 {} 失败：{e}", meta_path.display()))
+        .and_then(|s| {
+            serde_json::from_str::<Vec<icons::IconMeta>>(&s)
+                .map_err(|e| format!("解析 {} 失败：{e}", meta_path.display()))
+        }) {
+        Ok(metas) => {
+            for meta in metas {
+                let path = icons_dir.join(&meta.file);
+                match std::fs::read(&path) {
+                    Ok(bytes) => {
+                        let url = format!("data:image/png;base64,{}", base64_encode(&bytes));
+                        icons.insert(meta.id, url);
+                    }
+                    Err(e) => {
+                        eprintln!("[jjc-guide] 跳过奇穴图标 {}：{e}", path.display());
+                    }
+                }
+            }
+        }
+        Err(e) => eprintln!("[jjc-guide] 奇穴图标索引不可用（{e}），icons 返回空表"),
+    }
+
+    let info_path = data_dir.join("talent-info.json");
+    let info = match std::fs::read_to_string(&info_path) {
+        Ok(s) => serde_json::from_str(&s).unwrap_or_else(|e| {
+            eprintln!(
+                "[jjc-guide] 解析 {} 失败：{e}，info 返回空对象",
+                info_path.display()
+            );
+            serde_json::json!({})
+        }),
+        Err(e) => {
+            eprintln!(
+                "[jjc-guide] 读取 {} 失败：{e}，info 返回空对象",
+                info_path.display()
+            );
+            serde_json::json!({})
+        }
+    };
+    TalentAssets { icons, info }
+}
+
+/// 标准 base64（RFC 4648，含 `=` 填充）。只用于把奇穴 PNG 内联成 data URL，
+/// 避免为一个小功能引入额外 crate。
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let n = ((chunk[0] as u32) << 16)
+            | ((chunk.get(1).copied().unwrap_or(0) as u32) << 8)
+            | chunk.get(2).copied().unwrap_or(0) as u32;
+        out.push(TABLE[(n >> 18) as usize & 0x3f] as char);
+        out.push(TABLE[(n >> 12) as usize & 0x3f] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[(n >> 6) as usize & 0x3f] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[n as usize & 0x3f] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
 /// 组装并发送一次推送；同一时刻只放行一个（按钮/热键并发时后者直接报错，防双发）。
 async fn do_push(app: &AppHandle) -> Result<String, String> {
     let state = app.state::<AppState>();
@@ -419,6 +585,10 @@ async fn do_push(app: &AppHandle) -> Result<String, String> {
         .is_err()
     {
         return Err("已有推送进行中，请稍候".into());
+    }
+    // 拿到防重守卫后再通知前端「开始」，按钮与全局热键两条路径共用。
+    if let Err(e) = app.emit("push-started", ()) {
+        eprintln!("[jjc-guide] push-started emit 失败：{e}");
     }
     let result = do_push_inner(app).await;
     app.state::<AppState>()
@@ -542,5 +712,176 @@ mod tests {
         ts.record_scan(1, vec![slot(Some("青阳"))]);
         ts.assign("天策").unwrap();
         assert!(ts.pending().is_none(), "归属成功后 pending 必须被消费，防重复归属");
+    }
+
+    #[test]
+    fn assign_with_rejects_empty_list() {
+        let mut ts = TalentState::default();
+        assert!(ts.assign_with("天策", Vec::new(), 9).is_err());
+        // 只有空白项也视为空名单，且不得写入归属。
+        assert!(ts
+            .assign_with("天策", vec![" ".into(), "".into()], 9)
+            .is_err());
+        assert!(ts.assigned_classes().is_empty());
+    }
+
+    #[test]
+    fn assign_with_replaces_same_class() {
+        let mut ts = TalentState::default();
+        let hits = ts
+            .assign_with("天策", vec![" 青阳 ".into(), "".into()], 0)
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].talents, vec!["青阳".to_string()], "应去空白并丢弃空项");
+
+        let hits = ts.assign_with("天策", vec!["破重围".into()], 0).unwrap();
+        assert_eq!(hits.len(), 1, "同名心法重归属应替换而不是追加");
+        assert_eq!(hits[0].talents, vec!["破重围".to_string()]);
+    }
+
+    #[test]
+    fn assign_with_preserves_unknown_slots() {
+        let mut ts = TalentState::default();
+        let hits = ts
+            .assign_with("天策", vec!["青阳".into(), "破重围".into()], 3)
+            .unwrap();
+        assert_eq!(hits[0].unknown_slots, 3);
+        // 替换归属时以本次传入的空位数为准。
+        let hits = ts.assign_with("天策", vec!["青阳".into()], 5).unwrap();
+        assert_eq!(hits[0].unknown_slots, 5);
+    }
+
+    #[test]
+    fn assign_with_appends_different_class() {
+        let mut ts = TalentState::default();
+        ts.assign_with("天策", vec!["青阳".into()], 0).unwrap();
+        let hits = ts.assign_with("藏剑", vec!["探梅".into()], 0).unwrap();
+        assert_eq!(hits.len(), 2, "不同心法的归属应累积");
+        assert_eq!(ts.assigned_classes(), vec!["天策".to_string(), "藏剑".to_string()]);
+    }
+
+    #[test]
+    fn assign_with_consumes_pending_on_success() {
+        let mut ts = TalentState::default();
+        ts.record_scan(1, vec![slot(Some("青阳"))]);
+        ts.assign_with("天策", vec!["破重围".into()], 0).unwrap();
+        assert!(ts.pending().is_none(), "手动归属成功后同样消费 pending，防重复归属");
+    }
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "jjc-talent-assets-{}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn base64_matches_rfc4648_vectors() {
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"Man"), "TWFu");
+        assert_eq!(base64_encode(b"Ma"), "TWE=");
+        assert_eq!(base64_encode(b"M"), "TQ==");
+        // 覆盖 3 字节对齐边界与常见的多组输入。
+        assert_eq!(base64_encode(b"Many"), "TWFueQ==");
+        assert_eq!(base64_encode(b"hello"), "aGVsbG8=");
+    }
+
+    #[test]
+    fn load_talent_assets_reads_icons_and_info() {
+        let root = temp_dir("ok");
+        let icons_dir = root.join("talent_icons");
+        let data_dir = root.join("data");
+        std::fs::create_dir_all(icons_dir.join("天策")).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        std::fs::write(icons_dir.join("天策/青阳.png"), b"Man").unwrap();
+        std::fs::write(
+            icons_dir.join("talent_icons.json"),
+            r#"[{"id":"天策/青阳","name":"青阳","file":"天策/青阳.png"}]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            data_dir.join("talent-info.json"),
+            r#"{"version":1,"classes":{"天策":{"slots":[]}}}"#,
+        )
+        .unwrap();
+
+        let assets = load_talent_assets(&icons_dir, &data_dir);
+        assert_eq!(
+            assets.icons.get("天策/青阳").map(String::as_str),
+            Some("data:image/png;base64,TWFu")
+        );
+        assert_eq!(assets.info["version"], serde_json::json!(1));
+        assert_eq!(
+            assets.info["classes"]["天策"]["slots"],
+            serde_json::json!([])
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn load_talent_assets_degrades_to_empty_when_files_missing() {
+        // 图标/说明尚未生成时命令不能失败：前端拿到空表照常渲染。
+        let root = temp_dir("missing");
+        let assets = load_talent_assets(&root.join("talent_icons"), &root.join("data"));
+        assert!(assets.icons.is_empty());
+        assert_eq!(assets.info, serde_json::json!({}));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn load_talent_assets_degrades_on_corrupt_json() {
+        let root = temp_dir("corrupt");
+        let icons_dir = root.join("talent_icons");
+        let data_dir = root.join("data");
+        std::fs::create_dir_all(&icons_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        std::fs::write(icons_dir.join("talent_icons.json"), b"not json").unwrap();
+        std::fs::write(data_dir.join("talent-info.json"), b"{broken").unwrap();
+
+        let assets = load_talent_assets(&icons_dir, &data_dir);
+        assert!(assets.icons.is_empty());
+        assert_eq!(assets.info, serde_json::json!({}));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn load_talent_assets_skips_unreadable_icon_files() {
+        // 索引里有条目但 PNG 缺失：跳过该图标，其余图标仍返回。
+        let root = temp_dir("skip");
+        let icons_dir = root.join("talent_icons");
+        let data_dir = root.join("data");
+        std::fs::create_dir_all(icons_dir.join("天策")).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        std::fs::write(icons_dir.join("天策/青阳.png"), b"Ma").unwrap();
+        std::fs::write(
+            icons_dir.join("talent_icons.json"),
+            r#"[
+                {"id":"天策/青阳","name":"青阳","file":"天策/青阳.png"},
+                {"id":"天策/破重围","name":"破重围","file":"天策/破重围.png"}
+            ]"#,
+        )
+        .unwrap();
+
+        let assets = load_talent_assets(&icons_dir, &data_dir);
+        assert_eq!(
+            assets.icons.get("天策/青阳").map(String::as_str),
+            Some("data:image/png;base64,TWE=")
+        );
+        assert!(!assets.icons.contains_key("天策/破重围"));
+        assert_eq!(assets.info, serde_json::json!({}), "说明缺失时返回空对象");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn normalize_talent_names_rejects_html_and_long_names() {
+        // 手动校正名称会进攻略卡文本，入口必须拒绝 HTML/超长输入。
+        assert!(normalize_talent_names(vec!["<svg/onload=alert(1)>".into()]).is_err());
+        assert!(normalize_talent_names(vec!["\" onmouseover=alert(1)".into()]).is_err());
+        assert!(normalize_talent_names(vec!["奇".repeat(25)]).is_err());
+        assert!(normalize_talent_names(vec![" 破重围 ".into()]).is_ok());
+        assert!(normalize_talent_names(vec!["偃守孤旌".into()]).is_ok());
     }
 }

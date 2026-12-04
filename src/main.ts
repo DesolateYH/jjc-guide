@@ -3,7 +3,9 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./overlay.css";
 import { initAutoUpdate } from "./update";
-import { renderCard, renderPicker, whenClassIconsReady, pendingNapcatSave, renderTalentBar, renderTalentError, type TalentScan, type TalentMetrics } from "./ui";
+import { renderCard, renderPicker, whenClassIconsReady, pendingNapcatSave, renderTalentBar, hideTalentTooltip, type TalentScan, type TalentMetrics, type TalentAssets } from "./ui";
+import { knownTalentNames, replaceSlotName } from "./talent-edit";
+import { dismissToast, failToast, startToast, succeedToast } from "./toast";
 
 const root = document.getElementById("app")!;
 // 同步建立外壳：拖动条 + 折叠按钮常驻，选择器在上、攻略卡在下。
@@ -41,48 +43,51 @@ let latestMetrics: unknown = null;
 let talentSeq = 0;
 let talentScan: TalentScan | null = null;
 let talentMetrics: TalentMetrics | null = null;
+// 奇穴图标/说明与阵容无关：启动后拉取一次并缓存；命令失败或返回空表时
+// 归属条由 ui 自行退化为纯文字，不阻断识别流程。
+let talentAssets: TalentAssets | null = null;
+let talentAssetsTask: Promise<TalentAssets | null> | null = null;
+
+function loadTalentAssets(): Promise<TalentAssets | null> {
+  if (!talentAssetsTask) {
+    talentAssetsTask = invoke<TalentAssets>("get_talent_assets")
+      .then((assets) => {
+        talentAssets = assets ?? null;
+        return talentAssets;
+      })
+      .catch(() => null)
+      .then((assets) => {
+        // 资产晚于扫描到达时补一次渲染，让已显示的归属条带上图标。
+        if (assets && talentScan) refreshTalentBar();
+        return assets;
+      });
+  }
+  return talentAssetsTask;
+}
 // 推送配置快照（启动时读取）与最近一次推送结果行；cfg 为模块级，
 // 任何 set_config 前都基于同一份快照合并，避免写回旧值。
 let cfg: any = null;
-let pushStatus: string | null = null;
-let pushTimer: ReturnType<typeof setTimeout> | null = null;
 
 function cardRoot(): HTMLElement {
   return document.getElementById("card")!;
 }
 
-// 展示一行推送状态（成功自动清除，失败保留到下次成功）。
-function showPushStatus(text: string, autoClearMs?: number): void {
-  pushStatus = text;
-  if (pushTimer) clearTimeout(pushTimer);
-  if (autoClearMs) {
-    pushTimer = setTimeout(() => {
-      pushStatus = null;
-      pushTimer = null;
-      renderCurrent();
-    }, autoClearMs);
-  }
-  renderCurrent();
-}
-
 function renderCurrent(): void {
   if (current) renderCard(cardRoot(), current, latestMetrics);
-  // 无卡片时 renderCard 不会重建 DOM，先清掉旧状态行避免重复叠加。
-  cardRoot().querySelectorAll(".push-status").forEach((n) => n.remove());
-  if (pushStatus) {
-    const line = document.createElement("div");
-    line.className = "push-status";
-    line.textContent = pushStatus;
-    line.setAttribute("role", "status");
-    line.setAttribute("aria-live", "polite");
-    const panel = cardRoot().querySelector(".panel");
-    (panel ?? cardRoot()).appendChild(line);
-  }
+}
+
+// 识别结果摘要：三个敌方槽位的名字，全未知时明确告知。
+function enemySummary(card: any): string {
+  const enemies: unknown = card?.enemies;
+  return Array.isArray(enemies) && enemies.length > 0
+    ? enemies.map((n) => String(n)).join(" / ")
+    : "未识别到敌人";
 }
 
 function refreshTalentBar(): void {
   const el = document.getElementById("talent-bar")!;
   if (!talentScan) {
+    hideTalentTooltip();
     el.innerHTML = "";
     return;
   }
@@ -90,20 +95,45 @@ function refreshTalentBar(): void {
     talentMetrics && talentMetrics.seq === talentScan.seq
       ? `耗时 ${talentMetrics.ms}ms · 槽位档案 ${talentMetrics.slot_profile}`
       : "";
-  void renderTalentBar(el, talentScan, current?.enemies ?? [], detail, assignTalent);
+  void renderTalentBar(
+    el,
+    talentScan,
+    current?.enemies ?? [],
+    detail,
+    assignTalent,
+    talentAssets,
+    replaceTalentSlot
+  );
+}
+
+// 手动校正槽位：更新当前扫描并重绘归属条；后续归属提交使用校正后的名单。
+function replaceTalentSlot(slotIndex: number, name: string): void {
+  if (!talentScan) return;
+  talentScan = {
+    ...talentScan,
+    slots: replaceSlotName(talentScan.slots, slotIndex, name),
+  };
+  refreshTalentBar();
 }
 
 async function assignTalent(cls: string): Promise<void> {
-  const el = document.getElementById("talent-bar")!;
+  const scan = talentScan;
+  if (!scan) return;
   const epoch = talentSeq; // 捕获不自增：只有热键/picker 的重置才会让 talentSeq++
+  startToast("talent", "正在生成奇穴应对…");
   try {
-    const card: any = await invoke("assign_talent", { className: cls });
+    // 手动校正后的槽位名同样进入归属名单；空位数仍由后端按 9 - 名单长度计算。
+    const card: any = await invoke("assign_talents", {
+      className: cls,
+      talents: knownTalentNames(scan.slots),
+    });
     if (epoch !== talentSeq) return; // 期间发生了阵容重置/新扫描，丢弃过期归属结果
     current = card;
     talentScan = null;
     talentMetrics = null;
     renderCurrent();
     refreshTalentBar();
+    succeedToast("talent", `已归属到${cls}`);
 
     // 归属成功即展开长攻略：新小节是本次操作的可见结果（评审 Task 8 Important #1，控制器决策）。
     if (current?.sections?.some((s: any) => s.title === "对方奇穴针对性应对")) {
@@ -117,7 +147,8 @@ async function assignTalent(cls: string): Promise<void> {
     }
   } catch (e) {
     if (epoch !== talentSeq) return;
-    renderTalentError(el, String(e));
+    refreshTalentBar(); // 重新启用归属按钮，便于原地重试
+    failToast("talent", "归属失败：" + String(e));
   }
 }
 
@@ -144,6 +175,8 @@ function showHotkeyNote(field: "hotkey" | "talent_hotkey" | "push_hotkey", text:
 
 // 图标清单通常先于识别结果到达；若晚到则补一次渲染，让首张卡片也带上图标。
 void whenClassIconsReady().then(renderCurrent);
+// 奇穴资产同样后台预取；失败静默，不影响归属条的文字兜底。
+void loadTalentAssets();
 
 // 折叠只隐藏选择器与卡片，保留拖动条；窗口本身不做 resize（避免额外后端依赖）。
 (() => {
@@ -259,9 +292,11 @@ const pushBtn = root.querySelector<HTMLButtonElement>("#push")!;
         talentMetrics = null;
         talentSeq++; // 手动纠正同样是阵容识别重置点，作废在途奇穴扫描
         refreshTalentBar();
+        dismissToast("talent"); // 旧奇穴动作已被本次阵容重置作废
+        succeedToast("manual", "攻略已更新");
         renderCard(cardRoot(), current, null);
       } catch (e) {
-        cardRoot().textContent = "错误：" + String(e);
+        failToast("manual", "更新攻略失败：" + String(e));
       }
     },
     async (field: "hotkey" | "talent_hotkey" | "push_hotkey", value: string) => {
@@ -297,9 +332,15 @@ listen("trigger-analyze", () => {
   talentMetrics = null;
   talentSeq++; // 作废 in-flight 的奇穴扫描响应（质量评审 Task 4 Rec #1：与后端 reset 竞态）
   refreshTalentBar();
-  invoke("analyze").catch((e) => {
-    cardRoot().textContent = "错误：" + e;
-  });
+  dismissToast("talent"); // 阵容重置会作废旧扫描/归属，旧提示不再有效
+  startToast("lineup", "正在识别阵容…");
+  invoke<any>("analyze")
+    .then((card) => {
+      succeedToast("lineup", `阵容识别完成：${enemySummary(card)}`);
+    })
+    .catch((e) => {
+      failToast("lineup", "阵容识别失败：" + String(e));
+    });
 });
 
 listen("analysis-result", (e: any) => {
@@ -309,6 +350,7 @@ listen("analysis-result", (e: any) => {
   talentMetrics = null;
   talentSeq++; // 后端已重置状态，前端同步清条并作废在途 seq
   refreshTalentBar();
+  dismissToast("talent");
 });
 
 listen("analysis-metrics", (e: any) => {
@@ -319,19 +361,25 @@ listen("analysis-metrics", (e: any) => {
 listen("trigger-talent-analyze", () => {
   // 开始新一轮扫描：先清掉旧条与旧指标，错误也先隐藏。
   const el = document.getElementById("talent-bar")!;
+  hideTalentTooltip();
   el.innerHTML = "";
   talentMetrics = null;
   talentScan = null;
   const seq = ++talentSeq;
+  startToast("talent", "正在扫描奇穴…");
   invoke<TalentScan>("analyze_talents", { seq })
     .then((res: TalentScan) => {
       if (seq !== talentSeq) return; // 只应用最后一次结果（spec §8）
       talentScan = res;
       refreshTalentBar();
+      const matched = res.slots.filter((s) => s.matched).length;
+      succeedToast("talent", `奇穴识别完成（${matched}/${res.slots.length}）`);
     })
     .catch((e) => {
       if (seq !== talentSeq) return;
-      renderTalentError(el, String(e));
+      hideTalentTooltip();
+      el.innerHTML = "";
+      failToast("talent", "奇穴识别失败：" + String(e));
     });
 });
 
@@ -349,18 +397,23 @@ pushBtn.addEventListener("click", async () => {
   try {
     await pendingNapcatSave; // 等进行中的配置保存落盘，避免推送读到旧配置
     await invoke("push_message");
-    showPushStatus("✓ 已发送到群", 2000);
+    succeedToast("push", "已发送到群");
   } catch (e) {
-    showPushStatus("发送失败：" + String(e));
+    failToast("push", "推送失败：" + String(e));
   } finally {
     pushBtn.disabled = false;
     pushBtn.textContent = old;
   }
 });
 
+// 后端拿到推送防重守卫后发 push-started；按钮与热键共用同一提示。
+listen("push-started", () => {
+  startToast("push", "正在推送…");
+});
+
 // 全局热键推送的结果由后端 push-result 事件回传。
 listen("push-result", (e: any) => {
   const p = e?.payload;
-  if (p?.ok) showPushStatus("✓ 已发送到群", 2000);
-  else showPushStatus("发送失败：" + String(p?.error ?? "未知错误"));
+  if (p?.ok) succeedToast("push", "已发送到群");
+  else failToast("push", "推送失败：" + String(p?.error ?? "未知错误"));
 });

@@ -9,6 +9,13 @@ import {
   skillDescription,
   type SkillInfo,
 } from "./skill-chips";
+import {
+  inferTalentClass,
+  isValidTalentName,
+  knownTalentNames,
+  talentAlternatives,
+  type TalentEntry,
+} from "./talent-edit";
 
 // 与 data/combos.json 的 key 一致。
 const OWN_COMBOS = ["策藏", "冰蓬", "策蓬"];
@@ -109,6 +116,18 @@ function hideSkillTooltip(): void {
   if (skillTooltip) skillTooltip.hidden = true;
 }
 
+// 技能/奇穴提示共用的定位：优先放左侧，放不下再翻到右侧，纵向夹在窗口内。
+function placeTooltip(el: HTMLElement, anchor: HTMLElement): void {
+  const rect = anchor.getBoundingClientRect();
+  const tw = el.offsetWidth;
+  const th = el.offsetHeight;
+  let left = rect.left - tw - 8;
+  if (left < 4) left = Math.min(window.innerWidth - tw - 4, rect.right + 8);
+  const top = Math.min(window.innerHeight - th - 4, Math.max(4, rect.top - 4));
+  el.style.left = `${Math.max(4, left)}px`;
+  el.style.top = `${top}px`;
+}
+
 function showSkillTooltip(chip: HTMLElement): void {
   const name = chip.dataset.skillName || "";
   const cd = displayCd(chip.dataset.skillCd);
@@ -127,15 +146,7 @@ function showSkillTooltip(chip: HTMLElement): void {
     cd ? `<span>${escapeHtml(cd)}</span>` : ""
   }</div><div class="skill-tooltip-text">${escapeHtml(desc)}</div></div>`;
   el.hidden = false;
-
-  const rect = chip.getBoundingClientRect();
-  const tw = el.offsetWidth;
-  const th = el.offsetHeight;
-  let left = rect.left - tw - 8;
-  if (left < 4) left = Math.min(window.innerWidth - tw - 4, rect.right + 8);
-  const top = Math.min(window.innerHeight - th - 4, Math.max(4, rect.top - 4));
-  el.style.left = `${Math.max(4, left)}px`;
-  el.style.top = `${top}px`;
+  placeTooltip(el, chip);
 }
 
 function bindSkillTooltips(root: HTMLElement): void {
@@ -476,20 +487,402 @@ export function renderPicker(
   });
 }
 
-export type TalentSlot = { name: string | null; score: number; matched: boolean };
+export type TalentSlot = {
+  name: string | null;
+  score: number;
+  matched: boolean;
+  // 手动校正过的槽位；后端扫描结果不带此字段。
+  manual?: boolean;
+};
 export type TalentScan = { seq: number; slots: TalentSlot[]; assigned: string[] };
 export type TalentMetrics = { seq: number; ms: number; slots: unknown[]; slot_profile: string };
 
-// 归属条：识别成功未归属时显示三选一 + 槽位分数折叠详情（spec §7）。
+// get_talent_assets 返回：icons 键为「心法/奇穴名」，值为内联 PNG data URL；
+// info 是 data/talent-info.json 的原始结构；任一文件缺失时后端返回空表/空对象。
+export type TalentInfoEntry = { name: string; description: string; source: string };
+export type TalentInfoSlot = { slot: number; talents: TalentInfoEntry[] };
+export type TalentInfoClass = { slots: TalentInfoSlot[] };
+export type TalentInfo = {
+  version: number;
+  classes: Record<string, TalentInfoClass>;
+};
+export type TalentAssets = {
+  icons: Record<string, string>;
+  info: TalentInfo;
+};
+
+type TalentNameMeta = { icon: string | null; description: string; source: string };
+type TalentChipInfo = TalentNameMeta & { name: string | null; manual: boolean };
+
+// 同名奇穴可能出现在多个槽位/心法，统一取说明文件里的第一次出现；
+// 图标按「心法/奇穴名」索引，说明缺失的奇穴仍可用图标清单补一条只有图标的记录。
+function buildTalentNameIndex(assets: TalentAssets): Map<string, TalentNameMeta> {
+  const index = new Map<string, TalentNameMeta>();
+  const classes: unknown = assets.info?.classes;
+  if (isRecord(classes)) {
+    for (const [className, rawClass] of Object.entries(classes)) {
+      if (!isRecord(rawClass) || !Array.isArray(rawClass.slots)) continue;
+      for (const rawSlot of rawClass.slots) {
+        if (!isRecord(rawSlot) || !Array.isArray(rawSlot.talents)) continue;
+        for (const rawTalent of rawSlot.talents) {
+          if (!isRecord(rawTalent) || typeof rawTalent.name !== "string") continue;
+          const name = rawTalent.name.trim();
+          if (!name || index.has(name)) continue;
+          index.set(name, {
+            icon: assets.icons?.[`${className}/${name}`] ?? null,
+            description:
+              typeof rawTalent.description === "string" ? rawTalent.description : "",
+            source: typeof rawTalent.source === "string" ? rawTalent.source : "",
+          });
+        }
+      }
+    }
+  }
+  for (const [id, src] of Object.entries(assets.icons ?? {})) {
+    const slash = id.indexOf("/");
+    const name = slash >= 0 ? id.slice(slash + 1).trim() : "";
+    if (name && !index.has(name)) {
+      index.set(name, { icon: src, description: "", source: "" });
+    }
+  }
+  return index;
+}
+
+// 图标与说明都为空时视为资产不可用，归属条退回纯文字，不显示一排空芯片。
+function hasTalentAssets(assets: TalentAssets | null | undefined): assets is TalentAssets {
+  if (!assets) return false;
+  const classes: unknown = assets.info?.classes;
+  return (
+    Object.keys(assets.icons ?? {}).length > 0 ||
+    (isRecord(classes) && Object.keys(classes).length > 0)
+  );
+}
+
+let talentTooltip: HTMLDivElement | null = null;
+
+function ensureTalentTooltip(): HTMLDivElement {
+  if (talentTooltip) return talentTooltip;
+  const el = document.createElement("div");
+  el.className = "talent-tooltip";
+  el.hidden = true;
+  document.body.appendChild(el);
+  talentTooltip = el;
+  return el;
+}
+
+function hideTalentTooltipOnly(): void {
+  if (talentTooltip) talentTooltip.hidden = true;
+}
+
+// 归属条被清空/重绘时调用：提示与校正浮层都不能滞留。
+export function hideTalentTooltip(): void {
+  hideTalentTooltipOnly();
+  closeTalentEditor(false);
+}
+
+function talentSourceLabel(source: string): string {
+  const value = source.trim();
+  if (!value) return "";
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      return `来源：${new URL(value).hostname}`;
+    } catch {
+      return `来源：${value}`;
+    }
+  }
+  return `来源：${value}`;
+}
+
+function showTalentTooltip(chip: HTMLElement, info: TalentChipInfo): void {
+  // 校正浮层已锚定该芯片时不再叠一层悬浮提示。
+  if (isTalentEditorOpenFor(Number(chip.dataset.slot))) return;
+  const el = ensureTalentTooltip();
+  if (!info.name) {
+    // 未识别槽位只给一行短提示，不伪造描述。
+    el.innerHTML = `<div class="talent-tooltip-body"><div class="talent-tooltip-name">未识别</div><div class="talent-tooltip-text">该槽位未识别，点击可重新选择。</div></div>`;
+  } else {
+    const icon = info.icon
+      ? `<img src="${escapeHtml(info.icon)}" alt="${escapeHtml(info.name)}" />`
+      : "?";
+    const description = info.description.trim() || "暂无官方描述";
+    const source = talentSourceLabel(info.source);
+    const meta = [source, info.manual ? "手动校正" : ""].filter(Boolean).join(" · ");
+    el.innerHTML = `<div class="talent-tooltip-icon${
+      info.icon ? "" : " is-unknown"
+    }">${icon}</div><div class="talent-tooltip-body"><div class="talent-tooltip-name">${escapeHtml(
+      info.name
+    )}</div><div class="talent-tooltip-text">${escapeHtml(
+      description
+    )}</div>${
+      meta
+        ? `<div class="talent-tooltip-source">${escapeHtml(meta)}</div>`
+        : ""
+    }</div>`;
+  }
+  el.hidden = false;
+  placeTooltip(el, chip);
+}
+
+type TalentEditorPick = (name: string) => void;
+
+let talentEditor: HTMLDivElement | null = null;
+let talentEditorAnchor: HTMLElement | null = null;
+let talentEditorSlot: number | null = null;
+let talentEditorPick: TalentEditorPick | null = null;
+
+function ensureTalentEditor(): HTMLDivElement {
+  if (talentEditor) return talentEditor;
+  const el = document.createElement("div");
+  el.className = "talent-editor";
+  el.hidden = true;
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", "手动校正奇穴");
+  document.body.appendChild(el);
+
+  // 捕获阶段先于芯片 click：点外部立即收起；点同一芯片的切换留给 click。
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!talentEditor || talentEditor.hidden) return;
+      const target = e.target as Node | null;
+      if (
+        target &&
+        (talentEditor.contains(target) || talentEditorAnchor?.contains(target))
+      ) {
+        return;
+      }
+      closeTalentEditor(false);
+    },
+    true
+  );
+  document.addEventListener("keydown", (e) => {
+    if (!talentEditor || talentEditor.hidden || e.key !== "Escape") return;
+    e.stopPropagation();
+    closeTalentEditor(true);
+  });
+  talentEditor = el;
+  return el;
+}
+
+function closeTalentEditor(restoreFocus: boolean): void {
+  if (!talentEditor || talentEditor.hidden) return;
+  talentEditor.hidden = true;
+  talentEditor.innerHTML = "";
+  const anchor = talentEditorAnchor;
+  talentEditorAnchor = null;
+  talentEditorSlot = null;
+  talentEditorPick = null;
+  if (restoreFocus && anchor?.isConnected) {
+    anchor.focus();
+    hideTalentTooltipOnly(); // focus 事件会再弹悬浮提示，这里立即收起
+  }
+}
+
+function isTalentEditorOpenFor(slotIndex: number): boolean {
+  return Boolean(talentEditor && !talentEditor.hidden && talentEditorSlot === slotIndex);
+}
+
+// 优先放在芯片下方，放不下再翻到上方；横向夹在窗口内。
+function placeTalentEditor(el: HTMLElement, anchor: HTMLElement): void {
+  const rect = anchor.getBoundingClientRect();
+  const width = el.offsetWidth;
+  const height = el.offsetHeight;
+  const left = Math.max(4, Math.min(rect.left, window.innerWidth - width - 4));
+  let top = rect.bottom + 6;
+  if (top + height > window.innerHeight - 4) {
+    top = Math.max(4, rect.top - height - 6);
+  }
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+}
+
+function shortTalentDescription(text: string | undefined): string {
+  const value = (text ?? "").trim();
+  return value ? shortText(value, 46) : "暂无描述";
+}
+
+function openTalentEditor(
+  anchor: HTMLElement,
+  slotIndex: number,
+  slot: TalentSlot | undefined,
+  inferredClass: string | null,
+  alternatives: TalentEntry[],
+  onPick: TalentEditorPick
+): void {
+  hideTalentTooltipOnly();
+  const el = ensureTalentEditor();
+  const current = typeof slot?.name === "string" ? slot.name.trim() : "";
+  const options = alternatives
+    .map((talent) => {
+      const name = talent.name.trim();
+      const active = name === current;
+      const source = talentSourceLabel(talent.source ?? "");
+      return `<button type="button" class="talent-editor-option${
+        active ? " is-current" : ""
+      }" data-name="${escapeHtml(name)}"${
+        active ? ' aria-current="true"' : ""
+      }><span class="talent-editor-name">${escapeHtml(
+        name
+      )}</span><span class="talent-editor-desc">${escapeHtml(
+        shortTalentDescription(talent.description)
+      )}</span>${
+        source
+          ? `<span class="talent-editor-source">${escapeHtml(source)}</span>`
+          : ""
+      }</button>`;
+    })
+    .join("");
+  el.innerHTML = `<div class="talent-editor-head"><span class="talent-editor-title">槽 ${
+    slotIndex + 1
+  } · 奇穴校正</span><span class="talent-editor-class">建议心法：${escapeHtml(
+    inferredClass ?? "未知"
+  )}</span></div>
+    <div class="talent-editor-current">当前：${escapeHtml(current || "未识别")}${
+      slot?.manual ? "（手动）" : ""
+    }</div>
+    ${
+      options
+        ? `<div class="talent-editor-options" role="group" aria-label="候选奇穴">${options}</div>`
+        : `<div class="talent-editor-empty">目录暂无该槽候选，可手动输入。</div>`
+    }
+    <form class="talent-editor-manual"><input class="talent-editor-input" type="text" maxlength="24" placeholder="手动输入奇穴名" aria-label="手动输入奇穴名" /><button class="talent-editor-submit" type="submit">确定</button></form>
+    <div class="talent-editor-error" role="alert" hidden></div>`;
+  el.hidden = false;
+  el.setAttribute("aria-label", `槽 ${slotIndex + 1} 奇穴校正`);
+  talentEditorAnchor = anchor;
+  talentEditorSlot = slotIndex;
+  talentEditorPick = onPick;
+
+  const pick = (name: string): void => {
+    const value = name.trim();
+    if (!value) return;
+    if (!isValidTalentName(value)) {
+      const error = el.querySelector<HTMLElement>(".talent-editor-error");
+      if (error) {
+        error.textContent = "奇穴名只能包含中文/字母/数字及 · - _，最多 24 字";
+        error.hidden = false;
+      }
+      return;
+    }
+    const handler = talentEditorPick;
+    closeTalentEditor(false);
+    handler?.(value);
+  };
+  el.querySelectorAll<HTMLButtonElement>(".talent-editor-option").forEach((button) => {
+    button.addEventListener("click", () => pick(button.dataset.name ?? ""));
+  });
+  const form = el.querySelector<HTMLFormElement>(".talent-editor-manual");
+  const input = el.querySelector<HTMLInputElement>(".talent-editor-input");
+  form?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    pick(input?.value ?? "");
+  });
+
+  placeTalentEditor(el, anchor);
+  const activeOption =
+    el.querySelector<HTMLButtonElement>(".talent-editor-option.is-current") ??
+    el.querySelector<HTMLButtonElement>(".talent-editor-option");
+  if (activeOption) activeOption.focus();
+  else input?.focus();
+}
+
+function talentChipHtml(
+  slot: TalentSlot | undefined,
+  slotIndex: number,
+  nameIndex: Map<string, TalentNameMeta>
+): { html: string; info: TalentChipInfo } {
+  const rawName = typeof slot?.name === "string" ? slot.name.trim() : "";
+  const name = rawName && rawName !== UNKNOWN ? rawName : null;
+  const meta = name ? nameIndex.get(name) : undefined;
+  const manual = Boolean(slot?.manual);
+  const info: TalentChipInfo = {
+    name,
+    manual,
+    icon: meta?.icon ?? null,
+    description: meta?.description ?? "",
+    source: meta?.source ?? "",
+  };
+  const label = name ?? "未识别";
+  const pct =
+    slot?.matched && !manual && name
+      ? `，${Math.round(Math.min(slot.score, 1) * 100)}%`
+      : "";
+  const icon = info.icon
+    ? `<img src="${escapeHtml(info.icon)}" alt="" loading="lazy" />`
+    : `<span class="talent-chip-q" aria-hidden="true">?</span>`;
+  return {
+    html: `<button class="talent-chip${
+      name ? "" : " is-unknown"
+    }${manual && name ? " is-manual" : ""}" type="button" data-slot="${slotIndex}" aria-label="${escapeHtml(
+      `槽 ${slotIndex + 1}：${label}${pct}${manual && name ? "，手动校正" : ""}`
+    )}"><span class="talent-chip-icon">${icon}</span><span class="talent-chip-name">${escapeHtml(
+      label
+    )}</span></button>`,
+    info,
+  };
+}
+
+function bindTalentChips(
+  root: HTMLElement,
+  infos: TalentChipInfo[],
+  slots: TalentSlot[],
+  catalog: TalentInfo,
+  inferredClass: string | null,
+  onReplaceSlot?: (slotIndex: number, name: string) => void
+): void {
+  root.querySelectorAll<HTMLImageElement>(".talent-chip img").forEach((img) => {
+    img.addEventListener("error", () => {
+      if (img.dataset.fallbackApplied === "1") return;
+      img.dataset.fallbackApplied = "1";
+      const q = document.createElement("span");
+      q.className = "talent-chip-q";
+      q.setAttribute("aria-hidden", "true");
+      q.textContent = "?";
+      img.replaceWith(q);
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>(".talent-chip").forEach((chip) => {
+    const slotIndex = Number(chip.dataset.slot);
+    const info = infos[slotIndex];
+    if (!info) return;
+    chip.addEventListener("mouseenter", () => showTalentTooltip(chip, info));
+    chip.addEventListener("focus", () => showTalentTooltip(chip, info));
+    // 只收提示；校正浮层在浮层内部聚焦时不能跟着芯片 blur 关闭。
+    chip.addEventListener("mouseleave", hideTalentTooltipOnly);
+    chip.addEventListener("blur", hideTalentTooltipOnly);
+    chip.addEventListener("click", () => {
+      if (!onReplaceSlot) return;
+      if (isTalentEditorOpenFor(slotIndex)) {
+        closeTalentEditor(true);
+        return;
+      }
+      openTalentEditor(
+        chip,
+        slotIndex,
+        slots[slotIndex],
+        inferredClass,
+        talentAlternatives(catalog, inferredClass, slotIndex),
+        (name) => onReplaceSlot(slotIndex, name)
+      );
+    });
+  });
+}
+
+// 归属条：识别成功未归属时显示 9 个紧凑奇穴芯片 + 三选一归属按钮 +
+// 槽位分数折叠详情（spec §7）。资产缺失时退回原来的纯文字名单。
 export function renderTalentBar(
   root: HTMLElement,
   scan: TalentScan,
   enemies: string[],
   detail: string,
-  onAssign: (className: string) => void | Promise<void>
+  onAssign: (className: string) => void | Promise<void>,
+  assets?: TalentAssets | null,
+  onReplaceSlot?: (slotIndex: number, name: string) => void
 ): void {
+  hideTalentTooltip();
   const names = scan.slots.map((s) => s.name ?? UNKNOWN);
-  const matched = scan.slots.filter((s) => s.matched).length;
+  // 手动校正槽不再算作“识别命中”，避免把人工值计入识别数。
+  const matched = scan.slots.filter((s) => s.matched && !s.manual).length;
   const owners = [...new Set(enemies.filter((e) => e && e !== UNKNOWN))];
   const buttons = owners
     .map((cls) => {
@@ -501,17 +894,58 @@ export function renderTalentBar(
     .map(
       (s, i) =>
         `<div>槽 ${i + 1}：${escapeHtml(s.name ?? UNKNOWN)} ${
-          s.matched ? Math.round(Math.min(s.score, 1) * 100) + "%" : "未命中"
+          s.manual
+            ? "手动校正"
+            : s.matched
+              ? Math.round(Math.min(s.score, 1) * 100) + "%"
+              : "未命中"
         }</div>`
     )
     .join("");
-  root.innerHTML = `<div class="talent-bar" role="status" aria-live="polite">
+  const assignBlock = `<div class="talent-btns">${
+    buttons || `<span class="hint">无可归属的敌方心法，请先识别阵容</span>`
+  }</div>`;
+  const detailBlock = `<details class="talent-metrics"><summary>识别详情${
+    detail ? `（${escapeHtml(detail)}）` : ""
+  }</summary>${slotRows}</details>`;
+
+  if (!hasTalentAssets(assets)) {
+    // 后端资产缺失/为空：保持原有纯文字名单，不出现空图标芯片。
+    root.innerHTML = `<div class="talent-bar" role="status" aria-live="polite">
     <div class="talent-title">识别到奇穴（${matched}/${scan.slots.length} 槽）：${escapeHtml(names.join("、"))} — 这套奇穴属于？</div>
-    <div class="talent-btns">${
-      buttons || `<span class="hint">无可归属的敌方心法，请先识别阵容</span>`
-    }</div>
-    <details class="talent-metrics"><summary>识别详情${detail ? `（${escapeHtml(detail)}）` : ""}</summary>${slotRows}</details>
+    ${assignBlock}
+    ${detailBlock}
   </div>`;
+  } else {
+    const nameIndex = buildTalentNameIndex(assets);
+    // 后端固定 9 槽；异常少给时按未知补足，芯片行始终是 9 个。
+    const chips = Array.from({ length: 9 }, (_, i) =>
+      talentChipHtml(scan.slots[i], i, nameIndex)
+    );
+    // 归属心法先从识别名在目录中的多数命中推断；推不出时退回第一个已知敌人，
+    // 让校正浮层至少能给出该心法的槽位候选。
+    const inferredClass =
+      inferTalentClass(knownTalentNames(scan.slots), assets.info) ??
+      enemies.find((enemy) => enemy && enemy !== UNKNOWN) ??
+      null;
+    root.innerHTML = `<div class="talent-bar" role="status" aria-live="polite">
+    <div class="talent-title">识别到奇穴（${matched}/${scan.slots.length} 槽）</div>
+    <div class="talent-chips" role="group" aria-label="识别到的奇穴">${chips
+      .map((c) => c.html)
+      .join("")}</div>
+    <div class="talent-ask">这套奇穴属于？</div>
+    ${assignBlock}
+    ${detailBlock}
+  </div>`;
+    bindTalentChips(
+      root,
+      chips.map((c) => c.info),
+      scan.slots,
+      assets.info,
+      inferredClass,
+      onReplaceSlot
+    );
+  }
   root.querySelectorAll<HTMLButtonElement>(".talent-assign").forEach((btn) => {
     btn.addEventListener("click", () => {
       // 防双击重复归属：点击后先禁用，失败时由调用方重绘恢复。
@@ -519,10 +953,6 @@ export function renderTalentBar(
       void onAssign(btn.dataset.cls!);
     });
   });
-}
-
-export function renderTalentError(root: HTMLElement, message: string): void {
-  root.innerHTML = `<div class="talent-bar"><div class="team-note">⚠️ ${escapeHtml(message)}</div></div>`;
 }
 
 export function renderCard(root: HTMLElement, card: any, metrics?: unknown): void {

@@ -132,6 +132,8 @@ pub fn run() {
             commands::hotkey_status,
             commands::analyze_talents,
             commands::assign_talent,
+            commands::assign_talents,
+            commands::get_talent_assets,
         ])
         .setup(|app| {
             let data_dir = resolve_data_dir(app.handle());

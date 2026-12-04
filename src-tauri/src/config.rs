@@ -81,6 +81,36 @@ fn slot_column(x: f32, w: f32, pixel_ys: [f32; 3], screen_height: f32) -> Vec<Sl
         .collect()
 }
 
+/// 奇穴面板槽位档案：键为运行时截图尺寸，值为面板 9 个奇穴槽的归一化矩形。
+/// 坐标来自真实面板截图（1920x1080 捕获）：图标 38x38，槽中心间距约 69.5px，
+/// 9 槽整体水平居中（中心 x=960）。
+///
+/// 实测不同场次的面板存在约 3.5% 缩放和 ±13px 纵向位移，因此运行时槽位放大到
+/// 60x60（模板仍为 38x38）——`match_icon_slot` 会在槽内滑动搜索模板，从而吸收
+/// 这些偏差；槽宽 60 < 槽间距 69.5，不会串到相邻奇穴。
+pub fn default_talent_profiles() -> HashMap<String, Vec<SlotRect>> {
+    // 槽中心 x：682 + 69.5*i；槽位取中心左右各 30px（模板 38px 可在其中滑动）。
+    let centers: [f32; 9] = [
+        682.0, 751.5, 821.0, 890.5, 960.0, 1029.5, 1099.0, 1168.5, 1238.0,
+    ];
+    // 纵向取两场实测中心（530 / 543）的中点，槽高 60 覆盖两端的模板偏移。
+    let center_y: f32 = 536.5;
+    let mut profiles = HashMap::new();
+    profiles.insert(
+        "1920x1080".to_string(),
+        centers
+            .iter()
+            .map(|&cx| SlotRect {
+                x: (cx - 30.0) / 1920.0,
+                y: (center_y - 30.0) / 1080.0,
+                w: 60.0 / 1920.0,
+                h: 60.0 / 1080.0,
+            })
+            .collect(),
+    );
+    profiles
+}
+
 /// NapCat OneBot HTTP 推送配置。字段全部 serde(default) 兼容旧配置，
 /// 默认值即 120 服务器上的真实部署参数。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -149,8 +179,8 @@ pub struct Config {
     #[serde(default = "default_talent_hotkey")]
     pub talent_hotkey: String,
     /// 按截图分辨率的奇穴面板槽位档案，键形如 "1920x1080"。
-    /// 首版为空：等真实面板截图标定后写入 default_talent_profiles()。
-    #[serde(default)]
+    /// 已用真实面板截图标定，见 `default_talent_profiles()`。
+    #[serde(default = "default_talent_profiles")]
     pub talent_profiles: HashMap<String, Vec<SlotRect>>,
 }
 
@@ -164,7 +194,7 @@ impl Default for Config {
             slot_profiles: default_slot_profiles(),
             napcat: NapcatConfig::default(),
             talent_hotkey: default_talent_hotkey(),
-            talent_profiles: HashMap::new(),
+            talent_profiles: default_talent_profiles(),
         }
     }
 }
@@ -181,12 +211,15 @@ impl Config {
             .ok()
             .and_then(|s| serde_json::from_str::<Self>(&s).ok())
             .unwrap_or_default()
-            .backfill_slot_profiles()
+            .backfill_profiles()
     }
-    /// 已有的旧配置可能显式写了空的 `slot_profiles`，加载时补回内置档案。
-    fn backfill_slot_profiles(mut self) -> Self {
+    /// 已有的旧配置可能显式写了空的档案表，加载时补回内置档案（阵容 + 奇穴）。
+    fn backfill_profiles(mut self) -> Self {
         if self.slot_profiles.is_empty() {
             self.slot_profiles = default_slot_profiles();
+        }
+        if self.talent_profiles.is_empty() {
+            self.talent_profiles = default_talent_profiles();
         }
         self
     }
@@ -288,7 +321,7 @@ mod tests {
         )
         .unwrap();
         assert!(cfg.slot_profiles.is_empty());
-        let cfg = cfg.backfill_slot_profiles();
+        let cfg = cfg.backfill_profiles();
         assert_eq!(cfg.slot_profiles.len(), 2);
     }
 
@@ -366,15 +399,57 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cfg.talent_hotkey, "Ctrl+Shift+T");
-        assert!(cfg.talent_profiles.is_empty());
+        assert!(!cfg.talent_profiles.is_empty());
     }
 
     #[test]
-    fn default_talent_profiles_empty_until_calibrated() {
-        // 内置档案首版留空（spec §5）：无截图标定前不允许内置任何猜测坐标。
-        let cfg = Config::default();
+    fn empty_talent_profiles_are_backfilled() {
+        let cfg: Config = serde_json::from_str(
+            r#"{"own_combo":null,"hotkey":"Ctrl+Shift+G","opacity":0.9,"talent_profiles":{}}"#,
+        )
+        .unwrap();
         assert!(cfg.talent_profiles.is_empty());
+        let cfg = cfg.backfill_profiles();
+        assert!(!cfg.talent_profiles.is_empty());
+    }
+
+    #[test]
+    fn default_talent_profiles_present_after_calibration() {
+        let cfg = Config::default();
+        assert!(!cfg.talent_profiles.is_empty());
         assert_eq!(cfg.talent_hotkey, "Ctrl+Shift+T");
+    }
+
+    #[test]
+    fn default_talent_profiles_have_nine_slots_on_1920x1080() {
+        // 2026-12-04 真实面板截图标定：图标 38x38、9 槽水平居中、槽间距 69.5px；
+        // 运行时槽位放大到 60x60 以吸收面板位移/缩放，模板在槽内滑动搜索。
+        let profiles = default_talent_profiles();
+        let slots = profiles.get("1920x1080").expect("1920x1080 奇穴档案应存在");
+        assert_eq!(slots.len(), 9);
+        assert!(slots.iter().all(SlotRect::valid));
+        let s = &slots[0];
+        assert!((s.x * 1920.0 - 652.0).abs() < 0.5);
+        assert!((s.y * 1080.0 - 506.5).abs() < 0.5);
+        assert!((s.w * 1920.0 - 60.0).abs() < 0.5);
+        assert!((s.h * 1080.0 - 60.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn default_talent_profiles_are_valid_and_roundtrip() {
+        for (key, rects) in default_talent_profiles() {
+            assert!(!rects.is_empty(), "{key} 档案不应为空");
+            assert!(rects.iter().all(SlotRect::valid), "{key} 含非法矩形");
+            let (ws, hs) = key.split_once('x').unwrap_or_else(|| panic!("{key} 应为 宽x高"));
+            let (w, h): (f32, f32) = (
+                ws.parse().unwrap_or_else(|_| panic!("{key} 宽非数字")),
+                hs.parse().unwrap_or_else(|_| panic!("{key} 高非数字")),
+            );
+            let r = &rects[0];
+            let px = (r.x * w).round();
+            assert!(px >= 0.0 && px <= w, "{key} x 越界");
+            let _ = (r.y * h, r.w * w, r.h * h);
+        }
     }
 
     #[test]

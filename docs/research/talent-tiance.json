@@ -1,0 +1,427 @@
+{
+  "class": "天策",
+  "slots": [
+    {
+      "slot": 1,
+      "recognizedName": "破重围",
+      "talents": [
+        {
+          "name": "龙驭",
+          "description": "“任驰骋”调息时间降低6秒，不再获得“纵轻骑”效果，施展时获得6层“龙驭”效果，非“骑御”期间每次施展龙牙获得一层“龙驭”效果最多25层，“骑御”期间每次施展龙牙会消耗一层“龙驭”使本次龙牙对非侠士目标造成的伤害提高45%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "车悬阵",
+          "description": "该招式“骑御”状态会替换“龙牙”招式，不受“龙牙”秘笈影响，消耗3点战意。施展后自身向右侧划出枪刃，移动状态下对右侧6尺范围内最多5个敌方目标持续造成100%武器伤害外加外功伤害，持续4秒，期间可以施展冲刺招式。再次释放或者结束时会对前方8尺范围造成100%武器伤害外加外功伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "破重围",
+          "description": "纵马疾驰，自身免疫控制、沉默、缴械，受到的伤害降低30%，自身招式施展距离提高2尺，控制目标并连续造成13次共计外功伤害效果并使目标无法施展轻功，命中击倒中的目标伤害提高50%，骑马时方可施展此招式。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "击水",
+          "description": "“流血”效果可叠3层，持续效果增加5跳。对有自身三层流血的目标再次添加流血效果，会额外造成外功伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 2,
+      "recognizedName": "长征",
+      "talents": [
+        {
+          "name": "破楼兰",
+          "description": "“灭”造成一次100%的额外伤害，施展灭8秒内获得一次额外施展的机会。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "长征",
+          "description": "“突”变为2层充能，调息时间提高1秒，命中目标时回复自身1点“战意”。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "铁骑",
+          "description": "“任驰骋”不再充能调息时间降低5秒，“纵轻骑”效果持续时间增加5秒，期间成功击倒目标降低“破坚阵”5秒调息。施展时若周围50尺内人数不少于6人，则获得50%护盾，持续15秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "武贲",
+          "description": "“啸如虎”调息时间提高30秒，不受血量限制，受控可以施展。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 3,
+      "recognizedName": "飞将",
+      "talents": [
+        {
+          "name": "啸西风",
+          "description": "（需求核心奇穴【击水】）施展后对50尺距离内随机身上存在“流血”效果的最多3名侠士目标周围召唤战狼对其进行攻击造成外功伤害，持续9秒，持续期间内目标获得15%额外减疗，战狼伤害频率受召唤时的“流血”效果层数影响，层数越高频率越快。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "飞将",
+          "description": "对击倒状态的目标伤害提高50%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "镇远",
+          "description": "“羽林枪法”施展距离提高2尺，“破罡”“破军”伤害提高60%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "背水一战",
+          "description": "施展“撼如雷”获得12秒背水一战效果。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 4,
+      "recognizedName": "连营",
+      "talents": [
+        {
+          "name": "卷千旗",
+          "description": "被动效果：“任驰骋”调息时间提高15秒。“驰骋”效果期间解锁招式“断云落”。主动效果：“驰骋”效果期间骑乘时可施展；将长枪举过头顶快速旋转，持续运功3秒并免疫打断和沉默，每0.5秒对周围8尺最多5个目标造成外功伤害，使其无法施展轻功持续2秒；每次造成伤害时获得1秒“纵轻骑”效果（最多获得3秒）。运功期间可施展“断魂刺”“破坚阵”。施展后可释放二段招式“断云落”。断云落：解除骑御状态高高跃起，延迟1秒后重砸而下，对自身周围8尺内5个目标造成外功伤害，期间免疫控制且无法施展其他招式，目标气血每降低10%，伤害提高7%，最多35%。施展后根据“纵轻骑”剩余时长返还三倍的“任驰骋”调息时间。",
+          "source": "https://jx3tc.xoyobox.com/show-98-848-1.html",
+          "verified": true
+        },
+        {
+          "name": "青阳",
+          "description": "“流血”伤害提高10%，“灭”命中后使目标眩晕2秒。命中有自身“流血”效果的目标，每层“流血”额外造成1段外功伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "连营",
+          "description": "“撼如雷”变为2层充能招式，期间“龙牙”消耗战意降低2点。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "牧云",
+          "description": "“龙吟”命中非侠士目标后自身获得牧云效果，持续15秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 5,
+      "recognizedName": "力破万钧",
+      "talents": [
+        {
+          "name": "出云",
+          "description": "“战八方”调息时间增加4秒，作用目标数提高5个，每次施展时第一段命中目标附带“流血”“破风”效果，可以在马下施展。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "力破万钧",
+          "description": "只能在马下施展，蓄力刺出长枪，蓄力期间自身免疫控制，移动速度降低50%，最多蓄力1.5秒，对面前12尺最多4个目标击退并最多造成外功伤害。若将目标击退至障碍上，使得目标击倒，最多3秒。蓄力时间越长，伤害越高，击倒时间越长。对气血值低于80%的目标该招式会心率提高100%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "驰骋",
+          "description": "施展“任驰骋”获得的外功基础攻击力效果提高至30%，可以在“骑御”状态施展“灭”。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "渊",
+          "description": "冲刺至友方目标身边，使其3秒内受到的伤害降低20%且由自身承担。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 6,
+      "recognizedName": "激雷",
+      "talents": [
+        {
+          "name": "激雷",
+          "description": "施展“撼如雷”后小队成员的外功破防值提高20%，外功基础攻击力提高20%，持续6秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "夜征",
+          "description": "（需求核心奇穴【龙驭】）“激雷”效果持续期间自身无视目标70%外功防御，效果持续时间提高100%，期间“骑御”状态施展龙牙可额外消耗1层“龙驭”，造成一次额外伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "徐如林",
+          "description": "“啸如虎”结束后若自身气血值低于10%，回复40%气血值。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "破国",
+          "description": "“任驰骋”上马后移动速度提高50%且无需运功，“纵轻骑”效果持续时间提高1秒，期间自身加速值突破上限，提高50%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 7,
+      "recognizedName": "战心",
+      "talents": [
+        {
+          "name": "风骁",
+          "description": "“疾如风”效果持续期间自身额外免疫缴械、沉默、重创、治疗吸收盾效果且不会被重伤。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "戎行",
+          "description": "（需求核心奇穴【车悬阵】）“车悬阵”持续期间内命中目标时为目标添加戎行效果最多2层持续10秒，命中当前目标时，若其处于击倒且有2层戎行时额外造成100%武器伤害附加外功伤害再向前拖行一段距离并结束该技能（每次击倒仅会触发一次），并附带30%治疗吸收盾。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "战心",
+          "description": "“灭”附带流血和破风效果并使“流血”伤害提高20%，使自身立刻获得3点战意，并每秒回复3%气血，持续3秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "戎戈",
+          "description": "“纵轻骑”效果结束后，获得50%减伤，持续8秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "龙血",
+          "description": "“龙牙”施展距离提高2尺，“龙牙”命中有自身“流血”效果的目标额外造成30%伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "牙璋",
+          "description": "“流血”作用间隔缩短0.25秒，“突”附带“流血”“破风”效果。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "易险",
+          "description": "“乘龙箭”命中7尺外的目标时，重置自身“断魂刺”和“破坚阵”的招式调息时间，每次骑御状态下只可触发一次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "贯颐",
+          "description": "“破坚阵”可基础调息时间中施展，若命中被击倒目标则延长该击倒4秒并造成伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "守孤城",
+          "description": "“御”抵御伤害的持续时间延长4秒，施展后每秒回复3%的气血，持续5秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "风虎",
+          "description": "每点“战意”增加“穿云”“龙吟”“龙牙”“灭”5%伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "振弦",
+          "description": "施展“突”、“沧月”、“破坚阵”成功击倒目标或命中倒地目标后，立即对目标位置发射一波半径6尺的箭雨，对最多5个目标造成外功伤害，并在目标位置生成一个半径6尺持续4秒的“飞鸣镝”区域，区域内最多5个敌对目标每秒会受到外功伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "霹雳",
+          "description": "“龙吟”变为2层充能招式，附带霹雳持续10秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 8,
+      "recognizedName": "龙血",
+      "talents": [
+        {
+          "name": "风骁",
+          "description": "“疾如风”效果持续期间自身额外免疫缴械、沉默、重创、治疗吸收盾效果且不会被重伤。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "戎行",
+          "description": "（需求核心奇穴【车悬阵】）“车悬阵”持续期间内命中目标时为目标添加戎行效果最多2层持续10秒，命中当前目标时，若其处于击倒且有2层戎行时额外造成100%武器伤害附加外功伤害再向前拖行一段距离并结束该技能（每次击倒仅会触发一次），并附带30%治疗吸收盾。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "战心",
+          "description": "“灭”附带流血和破风效果并使“流血”伤害提高20%，使自身立刻获得3点战意，并每秒回复3%气血，持续3秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "戎戈",
+          "description": "“纵轻骑”效果结束后，获得50%减伤，持续8秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "龙血",
+          "description": "“龙牙”施展距离提高2尺，“龙牙”命中有自身“流血”效果的目标额外造成30%伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "牙璋",
+          "description": "“流血”作用间隔缩短0.25秒，“突”附带“流血”“破风”效果。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "易险",
+          "description": "“乘龙箭”命中7尺外的目标时，重置自身“断魂刺”和“破坚阵”的招式调息时间，每次骑御状态下只可触发一次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "贯颐",
+          "description": "“破坚阵”可基础调息时间中施展，若命中被击倒目标则延长该击倒4秒并造成伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "守孤城",
+          "description": "“御”抵御伤害的持续时间延长4秒，施展后每秒回复3%的气血，持续5秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "风虎",
+          "description": "每点“战意”增加“穿云”“龙吟”“龙牙”“灭”5%伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "振弦",
+          "description": "施展“突”、“沧月”、“破坚阵”成功击倒目标或命中倒地目标后，立即对目标位置发射一波半径6尺的箭雨，对最多5个目标造成外功伤害，并在目标位置生成一个半径6尺持续4秒的“飞鸣镝”区域，区域内最多5个敌对目标每秒会受到外功伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "霹雳",
+          "description": "“龙吟”变为2层充能招式，附带霹雳持续10秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 9,
+      "recognizedName": "风虎",
+      "talents": [
+        {
+          "name": "风骁",
+          "description": "“疾如风”效果持续期间自身额外免疫缴械、沉默、重创、治疗吸收盾效果且不会被重伤。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "戎行",
+          "description": "（需求核心奇穴【车悬阵】）“车悬阵”持续期间内命中目标时为目标添加戎行效果最多2层持续10秒，命中当前目标时，若其处于击倒且有2层戎行时额外造成100%武器伤害附加外功伤害再向前拖行一段距离并结束该技能（每次击倒仅会触发一次），并附带30%治疗吸收盾。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "战心",
+          "description": "“灭”附带流血和破风效果并使“流血”伤害提高20%，使自身立刻获得3点战意，并每秒回复3%气血，持续3秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "戎戈",
+          "description": "“纵轻骑”效果结束后，获得50%减伤，持续8秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "龙血",
+          "description": "“龙牙”施展距离提高2尺，“龙牙”命中有自身“流血”效果的目标额外造成30%伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "牙璋",
+          "description": "“流血”作用间隔缩短0.25秒，“突”附带“流血”“破风”效果。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "易险",
+          "description": "“乘龙箭”命中7尺外的目标时，重置自身“断魂刺”和“破坚阵”的招式调息时间，每次骑御状态下只可触发一次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "贯颐",
+          "description": "“破坚阵”可基础调息时间中施展，若命中被击倒目标则延长该击倒4秒并造成伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "守孤城",
+          "description": "“御”抵御伤害的持续时间延长4秒，施展后每秒回复3%的气血，持续5秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "风虎",
+          "description": "每点“战意”增加“穿云”“龙吟”“龙牙”“灭”5%伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "振弦",
+          "description": "施展“突”、“沧月”、“破坚阵”成功击倒目标或命中倒地目标后，立即对目标位置发射一波半径6尺的箭雨，对最多5个目标造成外功伤害，并在目标位置生成一个半径6尺持续4秒的“飞鸣镝”区域，区域内最多5个敌对目标每秒会受到外功伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        },
+        {
+          "name": "霹雳",
+          "description": "“龙吟”变为2层充能招式，附带霹雳持续10秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-820-1.html",
+          "verified": true
+        }
+      ]
+    }
+  ],
+  "notes": "官方来源：剑侠情缘三国际版官网（jx3tc.xoyobox.com，官方站点）2026-11-02 发布的《“苍生铸世”资料片武学调整-天策》https://jx3tc.xoyobox.com/show-98-820-1.html。文章注明对应原厂陆服 2026-10-29 版本、11-16 实装，表格完整列出傲血战意 9 重奇穴及各重全部选项。\n\n第四重【卷千旗】采用 2026-11-27 发布的《11月30日武学调整》https://jx3tc.xoyobox.com/show-98-848-1.html 的最终数值：断云落“目标气血每降低10%，伤害提高7%，最多35%”，主动效果“使其无法施展轻功持续2秒”。其余奇穴 11-30 公告未再调整。\n\n9 重结构与面板一致：第一至六重各 4 选 1；第七至九重为同一 12 项“混选奇穴”池（9 重奇穴始于 2026“暗影千机”资料片，见 https://jx3tc.xoyobox.com/show-98-837-1.html 说明）。因此本文件第 7/8/9 槽都列同一组 12 项，游戏内三格不可重复。\n\n截图 9 个奇穴与官方表逐名吻合，按重数升序排列：破重围=1 重、长征=2 重、飞将=3 重、连营=4 重、力破万钧=5 重、激雷=6 重，战心/龙血/风虎=7-9 重混选池（官方池内顺序为 3/5/10）。未发现层数或顺序不一致。\n\n交叉核对：JX3BOX 奇穴模拟器 v20261030「苍生铸世」数据 https://data.jx3box.com/talent/std/v20261030.json 与本官方表 36 个奇穴名称、选项分组完全一致；措辞/数值冲突处以官方表为准（如破重围“受到的伤害降低30%”、战心“流血伤害提高20%”、铁骑护盾与调息、易险“7尺外”）。\n\n抓取时官网新闻列表最新为 2026-11-27 的 848/849 号公告，未发现 12 月热修公告。\n\n原文为繁体，已用 OpenCC 的 TSPhrases/TSCharacters 字表机械转简并保留官方措辞。官方表尾部的“伤害提高21%”（破重围）、“伤害提高26%”（振弦）属于改动幅度注记，未写入描述；力破万钧原文漏数字（“造成点外功伤害”），仅修掉“点”字，未补数值。",
+  "unresolved": [
+    "官方表为国际版转载（对应陆服 2026-10-29 版本），部分描述省略了具体伤害数值（力破万钧、振弦、啸西风、贯颐等）；完整数值需以游戏内 tooltip 或 JX3BOX 客户端数据为准。",
+    "第 7/8/9 重共享 12 选 3 池，静态数据无法表达三格互斥；三槽均列全 12 项，实际可选集合会随另外两格的选择减少。",
+    "抓取时官网新闻列表最新为 2026-11-27（11 月 30 日武学调整），未见 12 月热修公告；仍无法确认 2026-12-04 游戏内实际热修号，若之后另有热修，数值可能变化。",
+    "破重围“伤害提高21%”、振弦“伤害提高26%”按改动注记删除；若它们实际是技能自带独立增伤而非改动幅度，描述需补回。",
+    "面板第 7-9 项按官方混选池顺序显示（战心/龙血/风虎），若游戏按玩家点选顺序显示，则截图顺序不能用于推断点选顺序。"
+  ]
+}
