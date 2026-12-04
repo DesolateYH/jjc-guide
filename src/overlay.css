@@ -3,7 +3,26 @@ html, body { margin: 0; background: transparent; overflow: hidden; }
 
 .overlay { display: flex; flex-direction: column; }
 /* 攻略内容可能很长；窗口本身不滚动，让主体区域在 420×620 窗口内滚动。 */
-.overlay-body { max-height: calc(100vh - 34px); overflow-y: auto; scrollbar-width: thin; }
+.overlay-body {
+  max-height: calc(100vh - 34px);
+  overflow-y: auto;
+}
+/* WebView2（Chromium）默认滚动条太亮；改成与深色面板一致的细圆角滑块。 */
+.overlay-body::-webkit-scrollbar { width: 8px; }
+.overlay-body::-webkit-scrollbar-track { background: transparent; }
+/* 去掉上下箭头按钮，只保留细滑块。 */
+.overlay-body::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.overlay-body::-webkit-scrollbar-corner { background: transparent; }
+.overlay-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, .18);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+.overlay-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, .32);
+  background-clip: content-box;
+}
 
 /* 无边框窗口的唯一拖动区；折叠后仍保留。 */
 .dragbar {
@@ -308,6 +327,58 @@ html, body { margin: 0; background: transparent; overflow: hidden; }
   white-space: pre-wrap;
 }
 
+/* 奇穴悬浮详情：沿用技能提示的视觉语言，图标与宽度更紧凑。 */
+.talent-tooltip {
+  position: fixed;
+  z-index: 9999;
+  width: 280px;
+  max-width: calc(100vw - 8px);
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  background: rgba(12, 16, 23, .97);
+  border: 1px solid rgba(142, 203, 255, .38);
+  border-radius: 9px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .65);
+  color: #e8ecf3;
+  pointer-events: none;
+}
+.talent-tooltip[hidden] { display: none; }
+.talent-tooltip-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .2);
+  border-radius: 8px;
+}
+.talent-tooltip-icon img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.talent-tooltip-icon.is-unknown {
+  border-style: dashed;
+  color: #9aa0aa;
+  font-size: 18px;
+  font-weight: 700;
+}
+.talent-tooltip-body { min-width: 0; }
+.talent-tooltip-name { color: #e7ebf2; font-size: 12px; font-weight: 700; }
+.talent-tooltip-text {
+  margin-top: 3px;
+  color: #b9c3d2;
+  font-size: 10.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.talent-tooltip-source {
+  margin-top: 3px;
+  color: #7f8794;
+  font-size: 9.5px;
+  overflow-wrap: anywhere;
+}
+
 /* 字体大小按钮只放大文字，不改变窗口/布局宽度。 */
 .overlay { --font-scale: 1; }
 .overlay.font-large { --font-scale: 1.15; }
@@ -379,13 +450,7 @@ small { color: #9aa0aa; }
 .picker .picker-foot button { margin-top: 0; }
 .hint { color: #ff9e64; font-size: 11px; line-height: 1.3; }
 
-/* NapCat 推送：按钮态与结果行 */
-.push-status {
-  padding: 4px 8px;
-  font-size: calc(10px * var(--font-scale));
-  color: #ff9e64;
-  line-height: 1.4;
-}
+/* NapCat 推送：按钮态 */
 .push-btn[disabled] { opacity: .5; cursor: default; }
 /* .collapse-btn 的 display: inline-flex 会盖掉 [hidden] 的 UA 样式，需显式还原。 */
 .push-btn[hidden] { display: none; }
@@ -436,3 +501,195 @@ small { color: #9aa0aa; }
 .talent-bar .talent-metrics { margin-top: 6px; }
 .talent-bar .talent-metrics summary { cursor: pointer; color: #9aa0aa; font-size: calc(11px * var(--font-scale)); }
 .talent-bar .talent-metrics div { color: #9aa0aa; font-size: calc(11px * var(--font-scale)); line-height: 1.5; }
+/* 奇穴芯片：识别结果是次要信息，24px 图标 + 10px 名称，空间不足自动换行。 */
+.talent-bar .talent-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; }
+.talent-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 46px;
+  padding: 2px 2px 3px;
+  background: rgba(255, 255, 255, .035);
+  color: #c8d1df;
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+}
+.talent-chip:hover { background: rgba(255, 255, 255, .08); border-color: rgba(142, 203, 255, .35); }
+.talent-chip:focus-visible { outline: 2px solid #8ecbff; outline-offset: 1px; }
+.talent-chip-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, .06);
+  border-radius: 4px;
+}
+.talent-chip-icon img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.talent-chip-q { color: #9aa0aa; font-size: 12px; font-weight: 700; line-height: 1; }
+.talent-chip-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: calc(10px * var(--font-scale));
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.talent-chip.is-unknown .talent-chip-icon { background: transparent; border: 1px dashed rgba(255, 255, 255, .28); }
+.talent-chip.is-unknown .talent-chip-name { color: #9aa0aa; }
+.talent-chip.is-manual { border-color: rgba(255, 184, 107, .38); }
+.talent-chip.is-manual .talent-chip-name { color: #ffcf9e; }
+.talent-bar .talent-ask { margin: 2px 0 4px; color: #b9c3d2; font-size: calc(11px * var(--font-scale)); }
+
+/* 奇穴校正浮层：锚定芯片附近的小面板，可交互，不铺满窗口。 */
+.talent-editor {
+  position: fixed;
+  z-index: 10000;
+  width: 272px;
+  max-width: calc(100vw - 8px);
+  max-height: min(360px, calc(100vh - 8px));
+  overflow: auto;
+  padding: 8px;
+  background: rgba(12, 16, 23, .98);
+  border: 1px solid rgba(142, 203, 255, .38);
+  border-radius: 9px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .65);
+  color: #e8ecf3;
+  font-family: "Microsoft YaHei", sans-serif;
+}
+.talent-editor[hidden] { display: none; }
+.talent-editor-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.talent-editor-title { font-size: 12px; font-weight: 700; }
+.talent-editor-class { color: #8ecbff; font-size: 10px; white-space: nowrap; }
+.talent-editor-current { margin-bottom: 6px; color: #9aa0aa; font-size: 10px; }
+.talent-editor-options { display: flex; flex-direction: column; gap: 3px; }
+.talent-editor-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 5px 6px;
+  text-align: left;
+  background: rgba(255, 255, 255, .035);
+  color: #dbe3ee;
+  border: 1px solid rgba(255, 255, 255, .09);
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+}
+.talent-editor-option:hover { background: rgba(255, 255, 255, .08); border-color: rgba(142, 203, 255, .35); }
+.talent-editor-option.is-current { background: rgba(58, 110, 165, .18); border-color: rgba(142, 203, 255, .45); }
+.talent-editor-option:focus-visible { outline: 2px solid #8ecbff; outline-offset: 1px; }
+.talent-editor-name { font-size: 11px; font-weight: 600; }
+.talent-editor-desc { color: #9aa0aa; font-size: 9.5px; line-height: 1.4; }
+.talent-editor-source { color: #7f8794; font-size: 9px; line-height: 1.3; }
+.talent-editor-error { margin-top: 4px; color: #ff9e64; font-size: 10px; line-height: 1.4; }
+.talent-editor-empty { padding: 3px 2px; color: #9aa0aa; font-size: 10px; line-height: 1.4; }
+.talent-editor-manual { display: flex; gap: 4px; margin-top: 6px; }
+.talent-editor-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 6px;
+  background: rgba(255, 255, 255, .08);
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 4px;
+  font-size: 10.5px;
+}
+.talent-editor-submit {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  background: #3a6ea5;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.talent-editor-submit:focus-visible, .talent-editor-input:focus-visible { outline: 2px solid #8ecbff; outline-offset: 1px; }
+
+/* 浮动动作提示：固定在拖动条下方，不占布局；最多 3 条由 toast-state 控制。 */
+#toast-stack {
+  position: fixed;
+  top: 34px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 100;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 8px;
+  background: rgba(18, 20, 26, .94);
+  color: #e7ebf2;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+  backdrop-filter: blur(6px);
+  font-size: calc(11px * var(--font-scale));
+  line-height: 1.4;
+  pointer-events: none; /* 进行中/成功提示不挡下面的操作 */
+  animation: toast-in .16s ease-out;
+}
+.toast--success { border-color: rgba(126, 226, 168, .45); color: #c8f7d6; }
+.toast--error { border-color: rgba(255, 158, 100, .45); color: #ffd2b8; pointer-events: auto; }
+.toast-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  margin-top: 1px;
+}
+.toast--success .toast-icon { color: #7ee2a8; }
+.toast--error .toast-icon { color: #ff9e64; }
+.toast-spinner {
+  width: 11px;
+  height: 11px;
+  border: 2px solid rgba(255, 255, 255, .25);
+  border-top-color: #8ecbff;
+  border-radius: 50%;
+  animation: toast-spin .8s linear infinite;
+}
+.toast-msg { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.toast-close {
+  flex: 0 0 auto;
+  padding: 0 2px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: .7;
+}
+.toast-close:hover { opacity: 1; }
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes toast-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+  .toast-spinner { animation-duration: 2s; }
+}

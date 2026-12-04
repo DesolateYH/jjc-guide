@@ -1,6 +1,6 @@
 # TODO — 奇穴识别功能（换机续做清单）
 
-> 更新：2026-12-02。分支 `impl/jjc-guide`（HEAD `6edf4b0`，已推送 origin）。
+> 更新：2026-12-04。分支 `impl/jjc-guide`（奇穴首版标定已落地，工作区待提交）。
 > 权威计划：`docs/superpowers/plans/2026-12-01-talent-recognition.md`
 > 状态台账：`docs/superpowers/plans/2026-12-01-talent-recognition-tracking.md`
 > 需求规格：`docs/superpowers/specs/2026-12-01-talent-recognition-design.md`
@@ -8,19 +8,23 @@
 ## 当前状态（全绿基线）
 
 - Task 1-10 + Task 11A/11B（内容门禁）全部闭环并评审通过，已推送。
-- 门禁：`cargo test` **91** / `cargo clippy --all-targets` **0** / `npx tsc --noEmit` **0** / `python3.13 -m pytest tools/tests` **28** / 工作树干净。
+- **Task 11 首版标定已完成（2026-12-04）**：1920x1080 接通气纯/天策/苍云 3 个心法，
+  9 槽 60x60 档案 + 27 个模板；`talent_real` 3 项 27/27 @1.0，端到端 9/9（350-360ms），
+  阵容识别 88%/88%。详见 `docs/recognition-calibration.md` 第 9 节。
+- 门禁：`cargo test` **109** / `npx tsc --noEmit` **0** / `npm test` **86** / `vite build` ✅ / 工作树待提交。
 - 数据：`data/talents.json` 综合桶 644 条/863 点（净化后），26 桶共 ~2438 条目。
-- 热键 B（`talent_hotkey` Ctrl+Shift+T）当前**故意失效**：`talent_profiles` 空 + `data/talent_icons/` 不存在 → 返回文档化标定错误；热键 A 主流程不受影响。
+- 热键 B（`talent_hotkey` Ctrl+Shift+T）在 1920x1080 已可用；其他分辨率仍返回文档化「未配置」错误。
 
-## 阻塞项（下一步）
+## 仍待完成（非阻塞）
 
-### Task 11：标定收尾 —— 等用户截图
-
-1. **向用户要 2-3 张对方奇穴面板原始 PNG**（需求已写在 `docs/data-collection.md` 第 8 节：逐字错误文案、心法命名、缩放回报要求）。
-2. 截图到位后按计划 Task 11 Step 0-6 执行：
-   - Step 0：12+1 项人工验收（第 13 项 = 展示层门禁：无 `**`/反引号/`](` 残留、单奇穴 ≤5 条、单条 ≤161 字含 `…`）
-   - 标定（NCC 阈值 0.6 / 坐标）→ `tools/crop_talent_icons.py` 裁模板 → 真实回归 → 识别点亮
-3. 开启识别前的数据侧 follow-up（计划 Task 11A 已记）：**cap 丢 caveat**——综合桶纯引用行（`《标题》+URL`/`来源：bps/…`）剔除或垫后 + caveat 行（【暂缺】/待实机验证）不排末；超 cap 并集已 86→32，剩余在点亮前收口。**不在展示层长排序启发式**（评审裁定）。
+1. **更多心法/分辨率样本**：当前仅 3 心法、1920x1080；其他分辨率、UI 缩放变化需重新标定。
+2. **KB 内容缺口**：已标定的 27 个奇穴中仅 14 个有应对条目（气纯 2/9、天策 6/9、苍云 6/9），
+   其余识别后显示【暂缺】。补 kb-j3 奇穴内容并重建 `data/talents.json` 后体验才完整。
+3. **真机跨场景验证**：计划 Task 11 Step 0 的 13 项人工验收（不同地图/面板位置/缩放、归属、
+   字体、热键冲突等）尚未逐项执行。
+4. **cap 丢 caveat 数据侧收口**（计划 Task 11A 已记）：综合桶纯引用行（`《标题》+URL`/`来源：bps/…`）
+   剔除或垫后 + caveat 行（【暂缺】/待实机验证）不排末；超 cap 并集 86→32 后继续收口。
+   **不在展示层长排序启发式**（评审裁定）。
 
 ## 跟进项（非阻塞，按优先级）
 

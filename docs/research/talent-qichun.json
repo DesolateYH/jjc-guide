@@ -1,0 +1,427 @@
+{
+  "class": "气纯",
+  "slots": [
+    {
+      "slot": 1,
+      "recognizedName": "洞渊",
+      "talents": [
+        {
+          "name": "洞渊",
+          "description": "“飞剑”不再主动飞出。“四象轮回”运功时间减少0.5秒。“两仪化形”命中敌人时，将根据消耗气点数驱动飞剑打击敌人，造成额外伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "浮生",
+          "description": "“六合独尊”运功1.5秒之后，在目标点形成“八方剑域”效果，区域内最多6个目标每0.6秒受到混元性内功伤害，并降低80%移动速度，“八方剑域”持续3秒，同时命中多个玩家时则伤害递减，最多递减50%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "剑出鸿蒙",
+          "description": "“五方行尽”命中目标后在其上空生成“古剑”，若成功控制目标则升级为“鸿蒙古剑”，1.5秒后对该位置10尺范围内3个目标造成伤害。若目标已被自身“古剑”、“鸿蒙古剑”命中则伤害降低25%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "若冲",
+          "description": "“太极无极”不再续气，调息时间提高至9秒，每道剑气都将造成混元性内功伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 2,
+      "recognizedName": "八卦洞玄",
+      "talents": [
+        {
+          "name": "八卦洞玄",
+          "description": "（需求核心奇穴【洞渊】）打断目标运功并对目标造成内功伤害，使目标3.5秒内无法施展内功招式。“紫气东来”期间施展该技能，效果提升至5秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "同尘",
+          "description": "（需求核心奇穴【浮生】）“六合独尊”需要目标施展，施展后“八方剑域”将附着于敌人身上，每次攻击使下一击造成的伤害额外提高50%，命中定身、眩晕的目标时，伤害额外提高10%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "穹隆化生",
+          "description": "自身将向前冲刺，持续2秒，可以转向，结束后在脚下生成“生太极”气场，并回复自身10%的最大气血值。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "规焉",
+          "description": "受到伤害未重伤状态下自身气血值低于40%，则清除自身“化生势”效果并立刻重置“镇山河”调息时间，该效果最多每2分钟触发一次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 3,
+      "recognizedName": "跬步",
+      "talents": [
+        {
+          "name": "跬步",
+          "description": "“万世不竭”运功时间降低0.5秒，每存在一柄“气剑”，“四象轮回”“两仪化形”“万世不竭”伤害提高5%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "霜寒",
+          "description": "“镇山河”调息时间降低2分钟，效果只作用于自身，施展“镇山河”时清除自身“化生势”。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "无外",
+          "description": "施展“万世不竭·二段”时不再使飞剑消失，而是消耗其15秒持续时间，并根据施展时飞剑剩余时间造成额外伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "解牛",
+          "description": "对被定身、锁足、眩晕的目标伤害提高35%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 4,
+      "recognizedName": "自化",
+      "talents": [
+        {
+          "name": "自化",
+          "description": "“万世不竭”一段“气剑”会随机攻击自身20尺内的目标，命中目标有25%几率为目标添加“气竭”效果，持续5秒。自身任何招式命中带有“气竭”效果的目标将引爆造成6尺范围混元性内功伤害，该效果2秒内对同一目标只生效一次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "玄延",
+          "description": "（需求核心奇穴【浮生】）“六合独尊”变为充能招式，“紫气东来”期间无需运功即可施展。“八方剑域”每次造成伤害时将定身范围内的敌人0.75秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "归元",
+          "description": "“破苍穹”变为无调息时间，只对自己生效，处于“破苍穹”期间自身无视目标60%内功防御。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "太牢",
+          "description": "施展“四象轮回”后10秒内下一个“两仪化形”伤害提高30%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 5,
+      "recognizedName": "心固",
+      "talents": [
+        {
+          "name": "心固",
+          "description": "“四象轮回”可移动施展，运功时间减少0.25秒，命中目标时额外获得1.5格气。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "长生",
+          "description": "施展气场后额外回复1格气，成功运功施展气场，则使下一个“生太极”气场无需运功。当自身“生太极”气场被引爆时，重置招式“生太极”调息时间。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "有涯",
+          "description": "（需求核心奇穴【浮生】）“七星拱瑞”产生的“揣锐”效果调整至5秒，施展距离提高2尺，成功定身目标后获得3秒“紫气东来”效果，并降低“六合独尊”4秒调息时间。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "经首",
+          "description": "（需求核心奇穴【洞渊】）成功运功施展“四象轮回”命中侠士目标将减少“紫气东来”4秒调息时间。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 6,
+      "recognizedName": "不竭",
+      "talents": [
+        {
+          "name": "不竭",
+          "description": "（需求核心奇穴【洞渊】）对气场中心10尺范围内最多5名敌人造成伤害并定身3秒，强化自身气场所有气场5秒，场上每存在一个气场将每秒回复自身一格气。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "固本",
+          "description": "“紫气东来”调息时间降低18秒，施展“紫气东来”后立刻获得5柄“万世不竭·气剑”，持续期间额外提高30%无双等级。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "际地蟠天",
+          "description": "（需求核心奇穴【浮生】）对目标造成混元性内功伤害，若目标血量高于70%，则该招式必定会心。施展“六合独尊”后重置该招式调息时间。调息时间调整为15秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "六爻有兆",
+          "description": "延迟2秒后，对目标点10尺范围内最多3名敌对玩家造成混元性内功伤害并添加“行兆”效果，持续8秒。自身对拥有“行兆”效果的目标造成控制和封内效果时，会为30尺内拥有自身“行兆”效果的敌人添加同样的效果。“四象轮回”“两仪化形”命中有“行兆”目标时对其他有“行兆”效果的目标再造成一次伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 7,
+      "recognizedName": "羽化",
+      "talents": [
+        {
+          "name": "羽化",
+          "description": "“九转归一”变为2层充能招式，调息时间增加3秒，击退中的目标如果碰撞障碍并成功眩晕后则造成混元性内功伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "抱一",
+          "description": "“坐忘无我”可额外透支使用一次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "不移",
+          "description": "“凭虚御风”闪避效果额外提高15%，持续时间增加3秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "定心",
+          "description": "“五方行尽”调息时间增加3秒，变成定身效果，控制时间降低至5秒，受到伤害不再提前结束定身效果。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "临风",
+          "description": "“紫气东来”期间运功不会被打退、打断，不受缴械和无法运功效果的影响，持续10秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "心眼",
+          "description": "“镇山河”效果范围提高至6尺，受到无法施展内功招式和缴械效果时也可以施展，自身若处于“镇山河”当中，每秒将恢复自身5%气血最大值。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "破势",
+          "description": "“镇山河”替换为“破势”。被动效果：“万世不竭”对非侠士目标造成的伤害提高130%。主动效果：消耗5把飞剑召唤鸿蒙巨剑，持续10秒。10秒内再次施展可召唤巨剑打击目标6尺范围内敌人，最多3次，该伤害对非侠士目标提高200%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "玄通",
+          "description": "（需求核心奇穴【浮生】）“九转归一”施展距离增加8尺，成功击退敌人时，使其无法施展轻功招式，持续3秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "散华",
+          "description": "“太极无极”每道剑气造成伤害时将向20尺范围内敌人扩散并造成混元性内功伤害，命中被自身“定身”“眩晕”的目标，额外造成内功伤害，并使其“定身”“眩晕”时间减少1秒，最多弹射6次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "无我",
+          "description": "“坐忘无我”调息时间提高50秒，持续时间降低至8秒，化解自身气血最大值50%伤害，每秒恢复自身4%最大气血值，该护盾不受卸除影响。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "正气",
+          "description": "“五方行尽”调息时间提高5秒，施展时若目标点存在气场“破苍穹”则会吞噬“破苍穹”气场产生6秒“颠越苍穹”，“颠越苍穹”每秒对8尺内5个敌对目标造成混元性内功伤害，该伤害命中非侠士目标时额外提高420%，若“颠越苍穹”被自身“五方行尽”“六合独尊”命中则额外触发一次伤害，最多触发5次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "抱阳",
+          "description": "“破苍穹”气场持续时间增加12秒，对自身的增益效果提高100%，范围内施展“四象轮回”“两仪化形”会使飞剑持续时间增加6秒，至多50秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 8,
+      "recognizedName": "定心",
+      "talents": [
+        {
+          "name": "定心",
+          "description": "“五方行尽”调息时间增加3秒，变成定身效果，控制时间降低至5秒，受到伤害不再提前结束定身效果。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "抱一",
+          "description": "“坐忘无我”可额外透支使用一次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "不移",
+          "description": "“凭虚御风”闪避效果额外提高15%，持续时间增加3秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "羽化",
+          "description": "“九转归一”变为2层充能招式，调息时间增加3秒，击退中的目标如果碰撞障碍并成功眩晕后则造成混元性内功伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "临风",
+          "description": "“紫气东来”期间运功不会被打退、打断，不受缴械和无法运功效果的影响，持续10秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "心眼",
+          "description": "“镇山河”效果范围提高至6尺，受到无法施展内功招式和缴械效果时也可以施展，自身若处于“镇山河”当中，每秒将恢复自身5%气血最大值。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "破势",
+          "description": "“镇山河”替换为“破势”。被动效果：“万世不竭”对非侠士目标造成的伤害提高130%。主动效果：消耗5把飞剑召唤鸿蒙巨剑，持续10秒。10秒内再次施展可召唤巨剑打击目标6尺范围内敌人，最多3次，该伤害对非侠士目标提高200%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "玄通",
+          "description": "（需求核心奇穴【浮生】）“九转归一”施展距离增加8尺，成功击退敌人时，使其无法施展轻功招式，持续3秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "散华",
+          "description": "“太极无极”每道剑气造成伤害时将向20尺范围内敌人扩散并造成混元性内功伤害，命中被自身“定身”“眩晕”的目标，额外造成内功伤害，并使其“定身”“眩晕”时间减少1秒，最多弹射6次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "无我",
+          "description": "“坐忘无我”调息时间提高50秒，持续时间降低至8秒，化解自身气血最大值50%伤害，每秒恢复自身4%最大气血值，该护盾不受卸除影响。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "正气",
+          "description": "“五方行尽”调息时间提高5秒，施展时若目标点存在气场“破苍穹”则会吞噬“破苍穹”气场产生6秒“颠越苍穹”，“颠越苍穹”每秒对8尺内5个敌对目标造成混元性内功伤害，该伤害命中非侠士目标时额外提高420%，若“颠越苍穹”被自身“五方行尽”“六合独尊”命中则额外触发一次伤害，最多触发5次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "抱阳",
+          "description": "“破苍穹”气场持续时间增加12秒，对自身的增益效果提高100%，范围内施展“四象轮回”“两仪化形”会使飞剑持续时间增加6秒，至多50秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "slot": 9,
+      "recognizedName": "临风",
+      "talents": [
+        {
+          "name": "临风",
+          "description": "“紫气东来”期间运功不会被打退、打断，不受缴械和无法运功效果的影响，持续10秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "抱一",
+          "description": "“坐忘无我”可额外透支使用一次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "不移",
+          "description": "“凭虚御风”闪避效果额外提高15%，持续时间增加3秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "羽化",
+          "description": "“九转归一”变为2层充能招式，调息时间增加3秒，击退中的目标如果碰撞障碍并成功眩晕后则造成混元性内功伤害。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "定心",
+          "description": "“五方行尽”调息时间增加3秒，变成定身效果，控制时间降低至5秒，受到伤害不再提前结束定身效果。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "心眼",
+          "description": "“镇山河”效果范围提高至6尺，受到无法施展内功招式和缴械效果时也可以施展，自身若处于“镇山河”当中，每秒将恢复自身5%气血最大值。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "破势",
+          "description": "“镇山河”替换为“破势”。被动效果：“万世不竭”对非侠士目标造成的伤害提高130%。主动效果：消耗5把飞剑召唤鸿蒙巨剑，持续10秒。10秒内再次施展可召唤巨剑打击目标6尺范围内敌人，最多3次，该伤害对非侠士目标提高200%。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "玄通",
+          "description": "（需求核心奇穴【浮生】）“九转归一”施展距离增加8尺，成功击退敌人时，使其无法施展轻功招式，持续3秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "散华",
+          "description": "“太极无极”每道剑气造成伤害时将向20尺范围内敌人扩散并造成混元性内功伤害，命中被自身“定身”“眩晕”的目标，额外造成内功伤害，并使其“定身”“眩晕”时间减少1秒，最多弹射6次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "无我",
+          "description": "“坐忘无我”调息时间提高50秒，持续时间降低至8秒，化解自身气血最大值50%伤害，每秒恢复自身4%最大气血值，该护盾不受卸除影响。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "正气",
+          "description": "“五方行尽”调息时间提高5秒，施展时若目标点存在气场“破苍穹”则会吞噬“破苍穹”气场产生6秒“颠越苍穹”，“颠越苍穹”每秒对8尺内5个敌对目标造成混元性内功伤害，该伤害命中非侠士目标时额外提高420%，若“颠越苍穹”被自身“五方行尽”“六合独尊”命中则额外触发一次伤害，最多触发5次。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        },
+        {
+          "name": "抱阳",
+          "description": "“破苍穹”气场持续时间增加12秒，对自身的增益效果提高100%，范围内施展“四象轮回”“两仪化形”会使飞剑持续时间增加6秒，至多50秒。",
+          "source": "https://jx3tc.xoyobox.com/show-98-819-1.html",
+          "verified": true
+        }
+      ]
+    }
+  ],
+  "notes": "文件共 60 条槽位条目（36 个唯一奇穴；混选池 12 项在槽 7-9 重复列出）。描述主源为《剑侠情缘三国际版》官网（jx3tc.xoyobox.com，官方站点）2026-11-02 发布的《“苍生铸世”资料片武学调整-纯阳》奇穴表格（https://jx3tc.xoyobox.com/show-98-819-1.html；总公告 https://jx3tc.xoyobox.com/show-98-837-1.html），正文注明对应原厂陆服 2026-10-29 版本、11-16 实装。结构另用 JX3BOX 客户端奇穴表 v20261030「苍生铸世」（https://data.jx3box.com/talent/std/v20261030.json，职业键「紫霞功」）交叉核对：共 9 层，第 1-6 层各 4 个选项，第 7 层为 12 项混选池，第 8/9 层标记 _follow:7，确认槽位 1-6=第一至六重、槽位 7-9=同一混选池。9 个已识别奇穴与 tests/fixtures/talent_panel_qichun.png 面板左到右顺序完全一致（洞渊/八卦洞玄/跬步/自化/心固/不竭/羽化/定心/临风）。每个槽位把已识别项置于首位，其余按官方表原顺序排列。原文为繁体，已用 OpenCC 繁转简字表机械转换并保留官方措辞；仅删除表格中属于改动注记的尾行（浮生「伤害降低1.7%」、自化「伤害降低50%」），破势的多段效果已合并。官方表与客户端表在 3 处有措辞/细节差异：不竭（客户端多「每秒对最多5个敌方目标造成混元性内功伤害」）、定心（客户端作「锁足效果变成定身效果」）、际地蟠天（官方多「调息时间调整为15秒」）；其余机制去掉伤害系数后一致。客户端表含具体伤害系数，本文件为便于阅读采用官方表述，数值以游戏内 tooltip 为准。",
+  "unresolved": [
+    "不竭：官方表只写「强化自身气场所有气场5秒」，JX3BOX 客户端表另有「每秒对最多5个敌方目标造成混元性内功伤害」；本文件采用官方表，建议按游戏内 tooltip 复核。",
+    "定心：官方表作「变成定身效果」，客户端表作「锁足效果变成定身效果」，含义应相同但措辞未统一。",
+    "混选池槽位 7-9：客户端表第 8/9 层为 _follow:7，确认三槽共用同一 12 项池；同一奇穴是否允许重复选择、以及三槽各自的可选子集，官方文本未明说。",
+    "官方表为国际版转载（对应陆服 2026-10-29 版本）；已查 11-30 平衡公告（https://jx3tc.xoyobox.com/show-98-848-1.html）未列紫霞功条目，但 11-16 后若有个别热修，数值可能变化，需以游戏内为准。",
+    "描述由繁体机械转简体，未逐字对照陆服客户端，可能存在个别台服/陆服术语差异（如无双、化劲等）；伤害系数已省略。"
+  ]
+}
