@@ -1,43 +1,31 @@
+pub mod buff_rules;
+pub mod buff_tracker;
 pub mod capture;
 pub mod classify;
 pub mod commands;
 pub mod config;
+pub mod data_update;
 pub mod guide;
 pub mod icons;
 pub mod model;
-pub mod recognizer;
+pub mod monitor;
+pub mod ocr;
 pub mod push;
+pub mod recognizer;
+pub mod talent_ocr;
+pub mod voice;
 
 use std::path::PathBuf;
 use std::str::FromStr;
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock};
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-/// 解析运行时 data 目录，避免依赖进程 CWD：
-/// 1. `JJC_DATA_DIR` 环境变量（显式覆盖，便于调试或自定义数据包）；
-/// 2. 开发期：仓库内的 `data/`（依次尝试 CARGO_MANIFEST_DIR/../data、./data、../data）；
-/// 3. 安装后：`resource_dir()/data`（由 tauri.conf.json 的 bundle.resources 打包）。
-///
-/// 找不到时仍返回最可能的候选路径并打印警告，让命令层给出可读错误，而不是在启动时 panic。
-fn resolve_data_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> PathBuf {
-    // 1. 环境变量显式覆盖优先。
-    if let Some(override_dir) = std::env::var_os("JJC_DATA_DIR") {
-        let override_dir = PathBuf::from(override_dir);
-        if !override_dir.as_os_str().is_empty() {
-            if !override_dir.is_dir() {
-                eprintln!(
-                    "[jjc-guide] 警告：JJC_DATA_DIR={} 不是有效目录，仍按该路径加载；数据相关命令会返回错误。",
-                    override_dir.display()
-                );
-            }
-            return override_dir;
-        }
-    }
-
+/// 解析内置/开发期默认 data 目录（不考虑热更新缓存与环境变量覆盖）。
+fn resolve_bundled_data_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> PathBuf {
     let mut candidates: Vec<PathBuf> = Vec::new();
 
-    // 2. 开发期优先使用仓库内的 data/。
+    // 开发期优先使用仓库内的 data/。
     if tauri::is_dev() {
         let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         if let Some(project_root) = manifest_dir.parent() {
@@ -47,7 +35,7 @@ fn resolve_data_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> PathBuf {
         candidates.push(PathBuf::from("../data"));
     }
 
-    // 3. 安装后从应用资源目录读取；开发期也作为兜底候选。
+    // 安装后从应用资源目录读取；开发期也作为兜底候选。
     match app.path().resource_dir() {
         Ok(resource_dir) => candidates.push(resource_dir.join("data")),
         Err(err) => eprintln!("[jjc-guide] 警告：无法解析资源目录：{err}"),
@@ -73,16 +61,63 @@ fn resolve_data_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> PathBuf {
     fallback
 }
 
-fn portable_marker_exists(dir: &std::path::Path) -> bool {
-    dir.join("portable.marker").is_file()
+/// 解析运行时生效 data 目录，按优先级仲裁：
+/// 1. `JJC_DATA_DIR` 环境变量（显式调试覆盖）；
+/// 2. `app_data_dir()/data-cache/`（存在、完整且 dataVersion 严格高于内置版本）；
+/// 3. 内置 `resource_dir()/data`（开发期为仓库内 `data/`）。
+fn resolve_active_data<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> (PathBuf, data_update::DataSource, Option<data_update::LocalDataManifest>) {
+    let override_dir = std::env::var_os("JJC_DATA_DIR")
+        .map(PathBuf::from)
+        .filter(|dir| !dir.as_os_str().is_empty());
+    if let Some(ref dir) = override_dir {
+        if !dir.is_dir() {
+            eprintln!(
+                "[jjc-guide] 警告：JJC_DATA_DIR={} 不是有效目录，仍按该路径加载；数据相关命令会返回错误。",
+                dir.display()
+            );
+        }
+    }
+    let bundled_dir = resolve_bundled_data_dir(app);
+    let cache_dir = app
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join("data-cache"));
+    data_update::select_active_data_dir(override_dir, bundled_dir, cache_dir.as_deref())
 }
 
-#[tauri::command]
-fn is_portable() -> bool {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(portable_marker_exists))
-        .unwrap_or(false)
+#[cfg(target_os = "windows")]
+fn configure_windows_overlay_frame(window: &tauri::WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE,
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+    };
+
+    let Ok(raw_hwnd) = window.hwnd() else {
+        return;
+    };
+    let hwnd = HWND(raw_hwnd.0);
+    unsafe {
+        // 透明无边框悬浮窗由前端 CSS 自行绘制圆角，禁用 Windows 11 DWM 自动圆角与 1px 浅色外框，
+        // 避免折叠或透明区域周围残留系统边框/白边。Windows 10 不支持这些属性时静默忽略。
+        let corner = DWMWCP_DONOTROUND;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&corner as *const _) as *const _,
+            std::mem::size_of_val(&corner) as u32,
+        );
+        let border_color = DWMWA_COLOR_NONE;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            (&border_color as *const _) as *const _,
+            std::mem::size_of_val(&border_color) as u32,
+        );
+    }
 }
 
 pub fn run() {
@@ -127,28 +162,48 @@ pub fn run() {
             commands::set_config,
             commands::analyze,
             commands::manual_analyze,
-            is_portable,
             commands::push_message,
             commands::hotkey_status,
             commands::analyze_talents,
             commands::assign_talent,
             commands::assign_talents,
+            commands::get_class_talents,
+            commands::get_assigned_talents,
+            commands::set_class_talents,
             commands::get_talent_assets,
+            commands::get_frontend_data,
+            commands::get_version_info,
+            commands::check_data_update,
+            commands::download_and_apply_data_update,
+            commands::start_buff_monitor,
+            commands::stop_buff_monitor,
+            commands::reset_buff_monitor,
+            commands::set_monitor_row_class,
+            commands::get_buff_monitor_status,
+            commands::test_voice_alert,
+            commands::open_buff_calibration,
+            commands::get_calibration_frame,
+            commands::finish_buff_calibration,
+            commands::cancel_buff_calibration,
         ])
         .setup(|app| {
-            let data_dir = resolve_data_dir(app.handle());
-            let icons_dir = data_dir.join("icons");
-            let talent_icons_dir = data_dir.join("talent_icons");
+            #[cfg(target_os = "windows")]
+            if let Some(overlay) = app.get_webview_window("overlay") {
+                configure_windows_overlay_frame(&overlay);
+            }
+            let (data_dir, data_source, manifest) = resolve_active_data(app.handle());
+            let runtime = commands::DataRuntime::new(data_dir, data_source, manifest);
             let cfg = config::Config::load();
             app.manage(commands::AppState {
                 config: Mutex::new(cfg.clone()),
-                icons_dir: icons_dir.to_string_lossy().into_owned(),
-                talent_icons_dir: talent_icons_dir.to_string_lossy().into_owned(),
-                data_dir: data_dir.to_string_lossy().into_owned(),
+                runtime: RwLock::new(runtime),
                 last: Mutex::new(None),
                 talent: Mutex::new(commands::TalentState::default()),
                 last_card: Mutex::new(None),
                 pushing: std::sync::atomic::AtomicBool::new(false),
+                data_updating: std::sync::atomic::AtomicBool::new(false),
+                buff_monitor: Mutex::new(None),
+                calibration_frame: Mutex::new(None),
             });
             // 启动期热键失败只打日志不 panic：悬浮窗仍可用，可在设置里改热键重试。
             let gs = app.global_shortcut();
@@ -177,23 +232,4 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::fs;
-
-    #[test]
-    fn detects_portable_marker() {
-        let dir = std::env::temp_dir().join(format!(
-            "jjc-guide-portable-test-{}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        assert!(!portable_marker_exists(&dir));
-        fs::write(dir.join("portable.marker"), b"").unwrap();
-        assert!(portable_marker_exists(&dir));
-        fs::remove_dir_all(&dir).unwrap();
-    }
 }

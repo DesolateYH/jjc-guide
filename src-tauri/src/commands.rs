@@ -1,12 +1,66 @@
-use crate::config::{Config, SlotRect};
+use crate::buff_rules::BuffRulesFile;
+use crate::buff_tracker::{AlertKind, EnemyStatusSnapshot, VoiceAlert};
+use crate::config::{BuffMonitorConfig, Config, SlotRect};
+use crate::data_update::{
+    self, DataSource, DataUpdateCheck, DataUpdateProgress, LocalDataManifest, RemoteDataManifest,
+    VersionInfo,
+};
 use crate::model::{GuideCard, TalentHit};
+use crate::monitor::{BuffMonitorRuntime, MatchTemplateBank};
 use crate::recognizer::SlotMatch;
-use crate::{capture, classify, guide, icons, push, recognizer};
+use crate::voice::VoiceClipBank;
+use crate::{capture, classify, guide, icons, push, recognizer, talent_ocr};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
+
+/// 将最近一次识别的诊断 JSON（以及全未命中或开启 `JJC_DEBUG_SHOTS=1` 时的原始截图）
+/// 落盘到配置目录的 `debug/` 下，便于离线排查偏移/缩放/误判问题；失败仅记日志不阻断主流程。
+fn write_debug_snapshot(
+    tag: &str,
+    payload: &serde_json::Value,
+    shot: Option<&image::RgbaImage>,
+    save_image: bool,
+) {
+    let Some(dir) = Config::path().parent().map(|p| p.join("debug")) else {
+        return;
+    };
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    if let Ok(pretty) = serde_json::to_string_pretty(payload) {
+        let _ = std::fs::write(dir.join(format!("last_{tag}.json")), pretty);
+    }
+    let force_img = std::env::var("JJC_DEBUG_SHOTS")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+    if save_image || force_img {
+        if let Some(img) = shot {
+            let _ = img.save(dir.join(format!("last_{tag}.png")));
+        }
+    }
+}
+
+/// 奇穴图标模板匹配回退：优先精确分辨率档案，其次按 1920x1080 标定坐标等比映射。
+fn fallback_talent_slots(
+    cfg: &Config,
+    profile_key: &str,
+) -> Vec<SlotRect> {
+    if let Some(rects) = cfg
+        .talent_profiles
+        .get(profile_key)
+        .filter(|r| !r.is_empty() && r.iter().all(SlotRect::valid))
+    {
+        return rects.clone();
+    }
+    // 归一化矩形本身相对整屏 0..1，直接复用 1920x1080 参考比例即可适配 2K/4K/窗口分辨率。
+    crate::config::default_talent_profiles()
+        .remove("1920x1080")
+        .unwrap_or_default()
+}
 
 /// 上一次阵容识别结果；热键 B 依赖它重建攻略卡。
 #[derive(Debug, Clone)]
@@ -104,6 +158,54 @@ impl TalentState {
         Ok(self.assigned.clone())
     }
 
+    /// 手动选择器更新某个心法的奇穴：允许空名单（等价于清空该心法奇穴），
+    /// 去重保序，且不消费无关的 pending 扫描结果。
+    pub fn set_class_talents(
+        &mut self,
+        class: &str,
+        talents: Vec<String>,
+        unknown_slots: usize,
+    ) -> Result<Vec<TalentHit>, String> {
+        let trimmed: Vec<String> = talents
+            .into_iter()
+            .map(|name| name.trim().to_string())
+            .filter(|name| !name.is_empty())
+            .collect();
+        if trimmed.is_empty() {
+            self.assigned.retain(|h| h.class != class);
+            return Ok(self.assigned.clone());
+        }
+        let validated = normalize_talent_names(trimmed)?;
+        let mut seen = std::collections::HashSet::new();
+        let deduped: Vec<String> = validated
+            .into_iter()
+            .filter(|name| seen.insert(name.clone()))
+            .collect();
+        self.assigned.retain(|h| h.class != class);
+        self.assigned.push(TalentHit {
+            class: class.into(),
+            talents: deduped,
+            unknown_slots,
+        });
+        Ok(self.assigned.clone())
+    }
+
+    /// 切换敌方心法时保留仍在新阵容中的已选奇穴，自动清理已移出阵容的心法旧奇穴，
+    /// 同时清空未归属的 pending 扫描，避免脏数据串台。
+    pub fn retain_enemies(&mut self, enemies: &[String]) -> Vec<TalentHit> {
+        self.pending = None;
+        self.assigned
+            .retain(|h| h.class != "未知" && enemies.iter().any(|e| e == &h.class));
+        self.assigned.clone()
+    }
+
+    pub fn assigned_map(&self) -> HashMap<String, Vec<String>> {
+        self.assigned
+            .iter()
+            .map(|h| (h.class.clone(), h.talents.clone()))
+            .collect()
+    }
+
     pub fn assigned_classes(&self) -> Vec<String> {
         self.assigned.iter().map(|h| h.class.clone()).collect()
     }
@@ -115,17 +217,130 @@ impl TalentState {
     }
 }
 
+/// 运行时攻略数据快照：统一持有当前生效目录、数据来源、manifest 与预加载的 GuideEngine，
+/// 热更新完成后原子替换，保证所有命令立即可见新数据且无需重启。
+pub struct DataRuntime {
+    pub data_dir: PathBuf,
+    pub icons_dir: PathBuf,
+    pub talent_icons_dir: PathBuf,
+    pub data_source: DataSource,
+    pub manifest: Option<LocalDataManifest>,
+    pub guide: Arc<guide::GuideEngine>,
+}
+
+impl DataRuntime {
+    pub fn new(
+        data_dir: PathBuf,
+        data_source: DataSource,
+        manifest: Option<LocalDataManifest>,
+    ) -> Self {
+        let icons_dir = data_dir.join("icons");
+        let talent_icons_dir = data_dir.join("talent_icons");
+        let guide = match guide::GuideEngine::try_load(&data_dir) {
+            Ok(engine) => Arc::new(engine),
+            Err(err) => {
+                eprintln!(
+                    "[jjc-guide] 警告：预加载攻略引擎失败（{}），降级为空引擎：{err}",
+                    data_dir.display()
+                );
+                Arc::new(guide::GuideEngine {
+                    combos: HashMap::new(),
+                    classes: HashMap::new(),
+                    matchups: Vec::new(),
+                    generic: crate::model::GenericGuide::default(),
+                    talents: HashMap::new(),
+                })
+            }
+        };
+        Self {
+            data_dir,
+            icons_dir,
+            talent_icons_dir,
+            data_source,
+            manifest,
+            guide,
+        }
+    }
+}
+
 pub struct AppState {
     pub config: Mutex<Config>,
-    pub icons_dir: String,
-    pub talent_icons_dir: String,
-    pub data_dir: String,
+    pub runtime: RwLock<DataRuntime>,
     pub last: Mutex<Option<LastAnalysis>>,
     pub talent: Mutex<TalentState>,
     /// 最近一次识别/手动纠错生成的攻略卡，供热键推送使用。
     pub last_card: Mutex<Option<GuideCard>>,
     /// 推送 in-flight 守卫：按钮与热键并发触发时只放行一个，防双发。
     pub pushing: std::sync::atomic::AtomicBool,
+    /// 攻略热更新 in-flight 守卫，防并发下载覆盖 staging。
+    pub data_updating: std::sync::atomic::AtomicBool,
+    /// JJC 敌方 Buff 实时识别与语音播报后台运行时。
+    pub buff_monitor: Mutex<Option<BuffMonitorRuntime>>,
+    /// 框选校准窗口使用的当前截屏快照。
+    pub calibration_frame: Mutex<Option<CalibrationFrame>>,
+}
+
+impl AppState {
+    pub fn data_dir(&self) -> String {
+        self.runtime
+            .read()
+            .unwrap()
+            .data_dir
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    pub fn icons_dir(&self) -> String {
+        self.runtime
+            .read()
+            .unwrap()
+            .icons_dir
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    pub fn talent_icons_dir(&self) -> String {
+        self.runtime
+            .read()
+            .unwrap()
+            .talent_icons_dir
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    pub fn guide(&self) -> Arc<guide::GuideEngine> {
+        self.runtime.read().unwrap().guide.clone()
+    }
+
+    pub fn version_info(&self, app_version: &str) -> VersionInfo {
+        let rt = self.runtime.read().unwrap();
+        let (data_version, published_at) = match &rt.manifest {
+            Some(m) => (m.data_version.clone(), m.published_at.clone()),
+            None => (String::new(), String::new()),
+        };
+        VersionInfo {
+            app_version: app_version.to_string(),
+            data_version,
+            data_source: rt.data_source,
+            published_at,
+        }
+    }
+
+    pub fn reload_runtime(
+        &self,
+        new_data_dir: PathBuf,
+        source: DataSource,
+        engine: guide::GuideEngine,
+        manifest: LocalDataManifest,
+    ) {
+        let mut rt = self.runtime.write().unwrap();
+        rt.icons_dir = new_data_dir.join("icons");
+        rt.talent_icons_dir = new_data_dir.join("talent_icons");
+        rt.data_dir = new_data_dir;
+        rt.data_source = source;
+        rt.manifest = Some(manifest);
+        rt.guide = Arc::new(engine);
+    }
 }
 
 #[tauri::command]
@@ -228,77 +443,56 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
     // 只在锁内取配置快照，随后立即释放；截图与识别耗时较长，不能阻塞 set_config/get_config。
     let cfg = state.config.lock().unwrap().clone();
     let own = cfg.own_combo.clone().unwrap_or_default();
-    let shot = capture::capture_screen()?;
-    let lib = icons::IconLibrary::load(&state.icons_dir);
+    let frame = capture::capture_game_or_screen()?;
+    let shot = frame.image;
+    let capture_source = frame.source;
+    let icons_dir = state.icons_dir();
+    let color_lib = icons::ColorIconLibrary::load(&icons_dir);
 
     let profile_key = format!("{}x{}", shot.width(), shot.height());
-    // 优先级：当前截图分辨率的内置档案（前 3 个必须有效）> 手动 enemy_slots（>=3）
-    // > 旧的整屏单次匹配。档案缺失或无效时仍可用手动槽位兜底。
-    let profile_slots = cfg.slot_profiles.get(&profile_key).and_then(|rects| {
-        if rects.len() >= 3 && rects[..3].iter().all(SlotRect::valid) {
-            Some(&rects[..3])
-        } else {
-            None
-        }
-    });
-    let manual_slots = if cfg.enemy_slots.len() >= 3 {
-        Some(&cfg.enemy_slots[..3])
-    } else {
-        None
-    };
-    let slot_rects = profile_slots.or(manual_slots);
-    let slots_configured = slot_rects.is_some();
+    // 优先用 Windows OCR 锚定「敌方队伍」+ 彩色圆形掩码多尺度 NCC；
+    // OCR 不可用或未找到锚点时依次回退到手动槽位 / 精确分辨率档案（放宽容错）/ 任意分辨率等比映射。
+    let lineup = recognizer::recognize_enemy_lineup(
+        &shot,
+        &color_lib,
+        &cfg.enemy_slots,
+        &cfg.slot_profiles,
+        0.58,
+    );
 
-    let (enemies, confidences, slots, confidence): (
-        Vec<String>,
-        Vec<f32>,
-        Vec<serde_json::Value>,
-        Option<f32>,
-    ) = if let Some(rects) = slot_rects {
-        let found = recognizer::recognize_slots(&shot, &lib, rects, 0.6);
-        let mut enemies = Vec::with_capacity(3);
-        let mut confidences = Vec::with_capacity(3);
-        let mut slots = Vec::with_capacity(3);
-        let mut best_score: Option<f32> = None;
-        for m in found {
-            let matched = m.name.is_some();
-            let score = if matched { m.score } else { 0.0 };
-            if matched {
-                best_score = Some(best_score.map_or(score, |b| b.max(score)));
-            }
-            let name = m.name.unwrap_or_else(|| "未知".to_string());
-            slots.push(serde_json::json!({
-                "name": name.clone(),
-                "score": score,
-                "matched": matched,
-            }));
-            enemies.push(name);
-            confidences.push(score);
+    let mut enemies = Vec::with_capacity(3);
+    let mut confidences = Vec::with_capacity(3);
+    let mut slots = Vec::with_capacity(3);
+    let mut best_score: Option<f32> = None;
+    for m in &lineup.slots {
+        let matched = m.name.is_some();
+        let score = if matched { m.score } else { 0.0 };
+        if matched {
+            best_score = Some(best_score.map_or(score, |b| b.max(score)));
         }
-        // recognize_slots 每个矩形返回一项；这里兜底补足 3 项，保证前端拿到固定长度的数组。
-        while enemies.len() < 3 {
-            enemies.push("未知".to_string());
-            confidences.push(0.0);
-            slots.push(serde_json::json!({"name": "未知", "score": 0.0, "matched": false}));
-        }
-        (enemies, confidences, slots, best_score)
-    } else {
-        // 没有可用档案/手动槽位时不再做整屏 NCC：当前图标库有 75 个模板，
-        // 整屏滑动会非常慢，而且全屏匹配容易把任意相似图标误报成敌人。
-        // 返回空结果，前端会显示「未知」；用户需要为该分辨率补 slot_profiles。
-        eprintln!(
-            "[jjc-guide] 未找到 {profile_key} 的槽位档案，跳过识别；请在 config.json 的 slot_profiles 中配置该分辨率。"
-        );
-        (Vec::new(), Vec::new(), Vec::new(), None)
-    };
+        let name = m.name.clone().unwrap_or_else(|| "未知".to_string());
+        slots.push(serde_json::json!({
+            "name": name.clone(),
+            "score": score,
+            "matched": matched,
+        }));
+        enemies.push(name);
+        confidences.push(score);
+    }
+    while enemies.len() < 3 {
+        enemies.push("未知".to_string());
+        confidences.push(0.0);
+        slots.push(serde_json::json!({"name": "未知", "score": 0.0, "matched": false}));
+    }
+    let any_matched = enemies.iter().any(|e| e != "未知");
+    let confidence = best_score;
 
-    let engine = guide::GuideEngine::load(&state.data_dir);
+    let engine = state.guide();
     // 保守分类：3 个敌方心法全部已知且阵容结构明确时才命中成套攻略；
     // 其余情况回退到「未知」，由 build 走通用拼装。
     let enemy_type = classify::classify_enemy_type(&own, &enemies).unwrap_or("未知");
     let card = engine.build(&own, &enemies, enemy_type);
     // 阵容识别即重置奇穴归属（spec §3 状态设计）。
-    // 注意 classify 返回 &'static str，LastAnalysis.enemy_type 是 String，需 to_string()。
     *state.last.lock().unwrap() = Some(LastAnalysis {
         own: own.clone(),
         enemies: enemies.clone(),
@@ -307,13 +501,25 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
     state.talent.lock().unwrap().reset();
     // 空识别（含三槽全部未命中）不缓存并清空旧卡：屏显与推送保持一致，
     // 且不把全【暂缺】或上一局的战报发进真实群。
-    if enemies.iter().any(|e| e != "未知") {
+    if any_matched {
         *state.last_card.lock().unwrap() = Some(card.clone());
     } else {
         *state.last_card.lock().unwrap() = None;
     }
     app.emit("analysis-result", &card).map_err(|e| e.to_string())?;
     let ms = t0.elapsed().as_millis();
+    let debug_payload = serde_json::json!({
+        "timestamp": chrono::Local::now().to_rfc3339(),
+        "ms": ms,
+        "capture_source": capture_source,
+        "shot_size": [shot.width(), shot.height()],
+        "method": lineup.method,
+        "anchor_rect": lineup.anchor_rect,
+        "estimated_scale": lineup.estimated_scale,
+        "enemies": enemies,
+        "slots_detail": lineup.slots,
+    });
+    write_debug_snapshot("lineup", &debug_payload, Some(&shot), !any_matched);
     app.emit(
         "analysis-metrics",
         serde_json::json!({
@@ -324,8 +530,10 @@ pub fn analyze(state: State<'_, AppState>, app: AppHandle) -> Result<GuideCard, 
             "confidence": confidence,
             "slots": slots,
             "slot_profile": profile_key,
-            "slots_configured": slots_configured,
-            "recognition_skipped": !slots_configured,
+            "slots_configured": true,
+            "recognition_skipped": false,
+            "recognition_method": lineup.method,
+            "capture_source": capture_source,
         }),
     )
     .ok();
@@ -348,15 +556,15 @@ pub fn manual_analyze(
         .clone()
         .unwrap_or_default();
     let enemy_type = classify::classify_enemy_type(&own, &enemies).unwrap_or("未知");
-    // 手动纠正也是一次阵容识别：重置奇穴归属，避免旧归属挂到新阵容上。
+    // 切换某个敌方槽位心法时，保留仍在新阵容中的心法奇穴，自动清理被替换掉的心法旧奇穴。
     *state.last.lock().unwrap() = Some(LastAnalysis {
         own: own.clone(),
         enemies: enemies.clone(),
         enemy_type: enemy_type.to_string(),
     });
-    state.talent.lock().unwrap().reset();
-    let engine = guide::GuideEngine::load(&state.data_dir);
-    let card = engine.build(&own, &enemies, enemy_type);
+    let hits = state.talent.lock().unwrap().retain_enemies(&enemies);
+    let engine = state.guide();
+    let card = engine.build_with_talents(&own, &enemies, enemy_type, &hits);
     *state.last_card.lock().unwrap() = Some(card.clone());
     Ok(card)
 }
@@ -369,10 +577,14 @@ pub struct TalentScanResult {
     pub slots: Vec<serde_json::Value>,
     /// 已有归属的心法名（前端打 ✓）。
     pub assigned: Vec<String>,
+    /// 从面板「内功心法 / 门派」自动识别出的心法（OCR 成功时有值，辅助推荐归属）。
+    pub detected_class: Option<String>,
+    /// 实际采用的识别链路：`"windows-ocr"` | `"icon-template"`。
+    pub method: String,
 }
 
-/// 热键 B：识别当前分辨率标定过的奇穴面板槽位。
-/// 需要先有 LastAnalysis（热键 A / 手动纠正）；无槽位档案或图标库时返回可读错误。
+/// 热键 B：识别游戏内奇穴面板。
+/// 优先使用 Windows 原生 OCR（全 25 心法、全分辨率、抗拖动），不可用或无命中时平滑回退到图标模板匹配。
 #[tauri::command]
 pub fn analyze_talents(
     state: State<'_, AppState>,
@@ -392,18 +604,74 @@ pub fn analyze_talents(
         return Err("请先识别阵容，再识别奇穴面板".into());
     }
     let cfg = state.config.lock().unwrap().clone();
-    let shot = capture::capture_screen()?;
+    let frame = capture::capture_game_or_screen()?;
+    let shot = frame.image;
+    let capture_source = frame.source;
     let profile_key = format!("{}x{}", shot.width(), shot.height());
-    let rects = cfg
-        .talent_profiles
-        .get(&profile_key)
-        .filter(|r| !r.is_empty() && r.iter().all(SlotRect::valid))
-        .ok_or_else(|| {
-            format!("未配置 {profile_key} 的奇穴面板槽位，请提供该分辨率的奇穴面板截图做标定")
-        })?;
-    let lib = icons::IconLibrary::try_load(&state.talent_icons_dir, "talent_icons.json")
-        .map_err(|e| format!("奇穴图标库不可用（{e}）：请先运行 tools/crop_talent_icons.py 生成 data/talent_icons/"))?;
-    let found = recognizer::recognize_slots(&shot, &lib, rects, 0.6);
+
+    // 1. 优先 Windows 原生 OCR（支持 25 心法、任意分辨率与拖动后的面板位置）
+    let data_dir = state.data_dir();
+    let talent_icons_dir = state.talent_icons_dir();
+    let ocr_attempt = talent_ocr::recognize_talents_ocr(&shot, Path::new(&data_dir));
+    let (found, detected_class, method, ocr_diag) = match ocr_attempt {
+        Ok(res) if res.slots.iter().any(|m| m.name.is_some()) => {
+            let diag = serde_json::json!({
+                "panel_center_x": res.panel_center_x,
+                "header_y": res.header_y,
+                "estimated_scale": res.estimated_scale,
+                "raw_header_lines": res.raw_header_lines,
+                "raw_talent_tokens": res.raw_talent_tokens,
+            });
+            (res.slots, res.detected_class, res.method, diag)
+        }
+        other => {
+            let ocr_err = match &other {
+                Ok(_) => "OCR 未在面板文本行识别到有效奇穴词".to_string(),
+                Err(e) => e.clone(),
+            };
+            // 2. 回退到图标模板匹配（支持任意分辨率等比映射）
+            let fallback_rects = fallback_talent_slots(&cfg, &profile_key);
+            if let Ok(lib) =
+                icons::IconLibrary::try_load(&talent_icons_dir, "talent_icons.json")
+            {
+                let tpl_found = if !fallback_rects.is_empty() {
+                    recognizer::recognize_slots(&shot, &lib, &fallback_rects, 0.6)
+                } else {
+                    Vec::new()
+                };
+                if tpl_found.iter().any(|m| m.name.is_some()) {
+                    let diag = serde_json::json!({
+                        "ocr_fallback_reason": ocr_err,
+                        "profile_key": profile_key,
+                    });
+                    (tpl_found, None, "icon-template".to_string(), diag)
+                } else {
+                    let debug_payload = serde_json::json!({
+                        "timestamp": chrono::Local::now().to_rfc3339(),
+                        "ms": t0.elapsed().as_millis(),
+                        "capture_source": capture_source,
+                        "shot_size": [shot.width(), shot.height()],
+                        "ocr_error": ocr_err,
+                        "template_hits": 0,
+                    });
+                    write_debug_snapshot("talent", &debug_payload, Some(&shot), true);
+                    return Err(ocr_err);
+                }
+            } else {
+                let debug_payload = serde_json::json!({
+                    "timestamp": chrono::Local::now().to_rfc3339(),
+                    "ms": t0.elapsed().as_millis(),
+                    "capture_source": capture_source,
+                    "shot_size": [shot.width(), shot.height()],
+                    "ocr_error": ocr_err,
+                });
+                write_debug_snapshot("talent", &debug_payload, Some(&shot), true);
+                return Err(ocr_err);
+            }
+        }
+    };
+
+    let any_matched = found.iter().any(|m| m.name.is_some());
     let slots: Vec<serde_json::Value> = found
         .iter()
         .map(|m| {
@@ -412,25 +680,43 @@ pub fn analyze_talents(
         .collect();
     let assigned = {
         let mut ts = state.talent.lock().unwrap();
-        // 消费返回值：等 seq 的重放会被拒绝、不写 pending 不 emit（Task 4 Rec #5）。
-        // 注意边界：in-flight 的「更大 seq」在本同步线程模型下无法与 reset 并发
-        // （命令在主线程串行），故未被 seq 检查覆盖也无害；若未来改 async 需引入 epoch。
         if !ts.record_scan(seq, found) {
             return Err(format!("扫描结果已过期（seq {seq}），请重新按奇穴识别热键"));
         }
         ts.assigned_classes()
     };
+    let ms = t0.elapsed().as_millis();
+    let debug_payload = serde_json::json!({
+        "timestamp": chrono::Local::now().to_rfc3339(),
+        "ms": ms,
+        "capture_source": capture_source,
+        "shot_size": [shot.width(), shot.height()],
+        "method": method,
+        "detected_class": detected_class,
+        "diag": ocr_diag,
+        "slots": slots,
+    });
+    write_debug_snapshot("talent", &debug_payload, Some(&shot), !any_matched);
     app.emit(
         "talent-metrics",
         serde_json::json!({
             "seq": seq,
-            "ms": t0.elapsed().as_millis(),
+            "ms": ms,
             "slots": slots,
             "slot_profile": profile_key,
+            "method": method,
+            "detected_class": detected_class,
+            "capture_source": capture_source,
         }),
     )
     .ok();
-    Ok(TalentScanResult { seq, slots, assigned })
+    Ok(TalentScanResult {
+        seq,
+        slots,
+        assigned,
+        detected_class,
+        method,
+    })
 }
 
 /// 把最近一次奇穴扫描归属到某个敌方心法，重建带奇穴小节的攻略卡。
@@ -446,10 +732,11 @@ pub fn assign_talent(
         return Err(format!("「{class_name}」不在本局敌方阵容中"));
     }
     let hits = state.talent.lock().unwrap().assign(&class_name)?;
-    // 有意不刷新 state.last_card：push::build_message 从数据文件重推导、不读 card.sections；
-    // 若未来 push 改读 sections，此处必须同步更新缓存。
-    let engine = guide::GuideEngine::load(&state.data_dir);
-    Ok(engine.build_with_talents(&last.own, &last.enemies, &last.enemy_type, &hits))
+    let engine = state.guide();
+    let card = engine.build_with_talents(&last.own, &last.enemies, &last.enemy_type, &hits);
+    // 同步刷新 last_card，使 NapCat 推送包含已归属的奇穴应对要点。
+    *state.last_card.lock().unwrap() = Some(card.clone());
+    Ok(card)
 }
 
 /// 手动归属：前端把编辑后的奇穴名单提交给指定敌方心法，重建攻略卡。
@@ -473,9 +760,171 @@ pub fn assign_talents(
         .lock()
         .unwrap()
         .assign_with(&class_name, talents, unknown_slots)?;
-    // 与 assign_talent 相同：有意不刷新 state.last_card（push 从数据文件重推导）。
-    let engine = guide::GuideEngine::load(&state.data_dir);
-    Ok(engine.build_with_talents(&last.own, &last.enemies, &last.enemy_type, &hits))
+    let engine = state.guide();
+    let card = engine.build_with_talents(&last.own, &last.enemies, &last.enemy_type, &hits);
+    // 同步刷新 last_card，使 NapCat 推送包含已归属的奇穴应对要点。
+    *state.last_card.lock().unwrap() = Some(card.clone());
+    Ok(card)
+}
+
+/// 手动奇穴选择器可选项（来自当前生效 DataRuntime 的 talent-info.json 与 talents.json）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassTalentOption {
+    pub name: String,
+    /// 奇穴重数（1..=9）；仅当 talent-info.json 收录了该心法重数时有值。
+    pub slot: Option<u8>,
+    /// 是否存在对应的攻略应对条目（心法桶或综合桶）。
+    pub has_guide: bool,
+    /// 对应的攻略应对条数。
+    pub guide_count: usize,
+    /// 官方奇穴描述（来自 talent-info.json），无则为空串。
+    pub description: String,
+    /// 官方描述来源（来自 talent-info.json），无则为空串。
+    pub source: String,
+}
+
+/// 从生效数据目录与已加载的 GuideEngine 组装某心法的全部可选奇穴列表：
+/// 1. 优先保留 talent-info.json 中的权威 1~9 重奇穴（含官方描述与重数顺序）；
+/// 2. 补充 talents.json 中该心法桶内其余合法奇穴名（按攻略条数降序排列），
+///    保证全 25 心法均可手动选择，且热更新后立即可见最新数据。
+pub fn collect_class_talents(
+    engine: &guide::GuideEngine,
+    data_dir: &Path,
+    class_name: &str,
+) -> Vec<ClassTalentOption> {
+    let class_name = class_name.trim();
+    if class_name.is_empty() || class_name == "未知" {
+        return Vec::new();
+    }
+
+    let mut slotted: Vec<ClassTalentOption> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    // 1. 权威重数与官方描述：data/talent-info.json
+    let info_path = data_dir.join("talent-info.json");
+    if let Ok(raw) = std::fs::read_to_string(&info_path) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(slots) = val
+                .get("classes")
+                .and_then(|c| c.get(class_name))
+                .and_then(|cls| cls.get("slots"))
+                .and_then(|s| s.as_array())
+            {
+                for (idx, slot_obj) in slots.iter().enumerate() {
+                    let slot_num = slot_obj
+                        .get("slot")
+                        .and_then(|v| v.as_u64())
+                        .and_then(|n| u8::try_from(n).ok())
+                        .or_else(|| u8::try_from(idx + 1).ok());
+                    if let Some(talents) = slot_obj.get("talents").and_then(|v| v.as_array()) {
+                        for t in talents {
+                            let Some(name) =
+                                t.get("name").and_then(|v| v.as_str()).map(str::trim)
+                            else {
+                                continue;
+                            };
+                            if !is_valid_talent_name(name) || !seen.insert(name.to_string()) {
+                                continue;
+                            }
+                            let pts = engine.talent_points(class_name, name);
+                            slotted.push(ClassTalentOption {
+                                name: name.to_string(),
+                                slot: slot_num,
+                                has_guide: !pts.is_empty(),
+                                guide_count: pts.len(),
+                                description: t
+                                    .get("description")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .trim()
+                                    .to_string(),
+                                source: t
+                                    .get("source")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .trim()
+                                    .to_string(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    slotted.sort_by_key(|item| item.slot.unwrap_or(u8::MAX));
+
+    // 2. 补充该心法在 talents.json 中其余有应对条目的奇穴
+    let mut extra: Vec<ClassTalentOption> = Vec::new();
+    if let Some(guide) = engine.talents.get(class_name) {
+        for entry in &guide.talents {
+            let name = entry.name.trim();
+            if !is_valid_talent_name(name) || !seen.insert(name.to_string()) {
+                continue;
+            }
+            let pts = engine.talent_points(class_name, name);
+            extra.push(ClassTalentOption {
+                name: name.to_string(),
+                slot: None,
+                has_guide: !pts.is_empty(),
+                guide_count: pts.len(),
+                description: String::new(),
+                source: String::new(),
+            });
+        }
+    }
+    extra.sort_by(|a, b| {
+        b.guide_count
+            .cmp(&a.guide_count)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+
+    slotted.extend(extra);
+    slotted
+}
+
+/// 查询某心法的全部可选奇穴列表（从 AppState 的 DataRuntime 读取，天然支持数据热更新）。
+#[tauri::command]
+pub fn get_class_talents(
+    state: State<'_, AppState>,
+    class_name: String,
+) -> Vec<ClassTalentOption> {
+    let engine = state.guide();
+    let data_dir = PathBuf::from(state.data_dir());
+    collect_class_talents(&engine, &data_dir, &class_name)
+}
+
+/// 查询当前已选/已归属的敌方奇穴映射（className -> talents）。
+#[tauri::command]
+pub fn get_assigned_talents(state: State<'_, AppState>) -> HashMap<String, Vec<String>> {
+    state.talent.lock().unwrap().assigned_map()
+}
+
+/// 手动选择/修正/清空某个敌方心法的奇穴，即时重建攻略卡并同步更新 NapCat 推送缓存。
+#[tauri::command]
+pub fn set_class_talents(
+    state: State<'_, AppState>,
+    class_name: String,
+    talents: Vec<String>,
+) -> Result<GuideCard, String> {
+    let last = state
+        .last
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("请先识别或选择敌方阵容")?;
+    if class_name == "未知" || !last.enemies.contains(&class_name) {
+        return Err(format!("「{class_name}」不在本局敌方阵容中"));
+    }
+    let hits = state
+        .talent
+        .lock()
+        .unwrap()
+        .set_class_talents(&class_name, talents, 0)?;
+    let engine = state.guide();
+    let card = engine.build_with_talents(&last.own, &last.enemies, &last.enemy_type, &hits);
+    *state.last_card.lock().unwrap() = Some(card.clone());
+    Ok(card)
 }
 
 /// 奇穴图标与说明数据，供前端渲染奇穴归属面板。
@@ -489,9 +938,11 @@ pub struct TalentAssets {
 
 #[tauri::command]
 pub fn get_talent_assets(state: State<'_, AppState>) -> TalentAssets {
+    let talent_icons_dir = state.talent_icons_dir();
+    let data_dir = state.data_dir();
     load_talent_assets(
-        std::path::Path::new(&state.talent_icons_dir),
-        std::path::Path::new(&state.data_dir),
+        std::path::Path::new(&talent_icons_dir),
+        std::path::Path::new(&data_dir),
     )
 }
 
@@ -605,7 +1056,7 @@ async fn do_push_inner(app: &AppHandle) -> Result<String, String> {
     push::validate(&cfg)?;
     let card = { state.last_card.lock().unwrap().clone() };
     let card = card.ok_or_else(|| "尚无识别结果，请先识别".to_string())?;
-    let data_dir = state.data_dir.clone();
+    let data_dir = state.data_dir();
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
     let message = push::build_message(&card, &data_dir, &now)?;
     push::send(&cfg, &message).await?;
@@ -632,9 +1083,688 @@ pub async fn push_message(app: AppHandle) -> Result<String, String> {
     do_push(&app).await
 }
 
+/// 返回前端展示所需的动态攻略数据（quickref / skill-info / combos / classes），
+/// 热更新后重新拉取即可立即刷新下拉菜单、快速应对卡与技能悬浮提示。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrontendData {
+    pub quickref: serde_json::Value,
+    pub skill_info: serde_json::Value,
+    pub combos: Vec<String>,
+    pub classes: Vec<String>,
+}
+
+fn read_json_value_or_empty(path: &Path) -> serde_json::Value {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| serde_json::json!({}))
+}
+
+#[tauri::command]
+pub fn get_frontend_data(state: State<'_, AppState>) -> FrontendData {
+    let data_dir = PathBuf::from(state.data_dir());
+    let quickref = read_json_value_or_empty(&data_dir.join("quickref.json"));
+    let skill_info = read_json_value_or_empty(&data_dir.join("skill-info.json"));
+    let combos_val = read_json_value_or_empty(&data_dir.join("combos.json"));
+    let classes_val = read_json_value_or_empty(&data_dir.join("classes.json"));
+    let combos = combos_val
+        .as_object()
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    let classes = classes_val
+        .as_object()
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    FrontendData {
+        quickref,
+        skill_info,
+        combos,
+        classes,
+    }
+}
+
+/// 返回当前程序版本与生效攻略数据包版本/来源。
+#[tauri::command]
+pub fn get_version_info(state: State<'_, AppState>, app: AppHandle) -> VersionInfo {
+    let app_version = app.package_info().version.to_string();
+    state.version_info(&app_version)
+}
+
+/// 检查远端攻略数据包更新。
+#[tauri::command]
+pub async fn check_data_update(
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<DataUpdateCheck, String> {
+    let app_version = app.package_info().version.to_string();
+    let info = state.version_info(&app_version);
+    let url = data_update::manifest_url();
+    let remote = data_update::fetch_remote_manifest(&url).await?;
+    Ok(data_update::evaluate_data_update(
+        &info.app_version,
+        &info.data_version,
+        remote,
+    ))
+}
+
+/// 下载、校验并热重载最新攻略数据包，无需重启应用。
+#[tauri::command]
+pub async fn download_and_apply_data_update(
+    app: AppHandle,
+    manifest: Option<RemoteDataManifest>,
+) -> Result<VersionInfo, String> {
+    let state = app.state::<AppState>();
+    if state
+        .data_updating
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::SeqCst,
+            std::sync::atomic::Ordering::SeqCst,
+        )
+        .is_err()
+    {
+        return Err("攻略数据正在更新中，请稍候".into());
+    }
+    let res = download_and_apply_data_update_inner(&app, manifest).await;
+    app.state::<AppState>()
+        .data_updating
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    res
+}
+
+async fn download_and_apply_data_update_inner(
+    app: &AppHandle,
+    manifest: Option<RemoteDataManifest>,
+) -> Result<VersionInfo, String> {
+    let app_version = app.package_info().version.to_string();
+    let remote = match manifest {
+        Some(m) => m,
+        None => data_update::fetch_remote_manifest(&data_update::manifest_url()).await?,
+    };
+
+    if let Some(min_v) = remote
+        .min_app_version
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        if data_update::compare_versions(&app_version, min_v) == std::cmp::Ordering::Less {
+            return Err(format!(
+                "该攻略包需要程序版本 >= v{min_v}（当前 v{app_version}），请先升级程序"
+            ));
+        }
+    }
+
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("无法获取应用数据目录：{e}"))?;
+    let temp_dir = app_data_dir.join("data-update-tmp");
+    let ts = chrono::Local::now().timestamp_millis();
+    let temp_zip = temp_dir.join(format!("data-bundle-{}-{ts}.zip", std::process::id()));
+
+    let app_for_progress = app.clone();
+    data_update::download_bundle_to_temp(&remote.bundle_url, &temp_zip, remote.size, |downloaded, total| {
+        let _ = app_for_progress.emit(
+            "data-update-progress",
+            DataUpdateProgress {
+                stage: "downloading".into(),
+                downloaded,
+                total,
+            },
+        );
+    })
+    .await?;
+
+    let _ = app.emit(
+        "data-update-progress",
+        DataUpdateProgress {
+            stage: "applying".into(),
+            downloaded: remote.size.unwrap_or(0),
+            total: remote.size.unwrap_or(0),
+        },
+    );
+
+    let sha256 = remote.sha256.clone();
+    let app_data_clone = app_data_dir.clone();
+    let (cache_dir, engine, local_manifest) = tauri::async_runtime::spawn_blocking(move || {
+        data_update::apply_zip_to_cache(&temp_zip, &sha256, &app_data_clone)
+    })
+    .await
+    .map_err(|e| format!("后台解压任务异常：{e}"))??;
+
+    let state = app.state::<AppState>();
+    state.reload_runtime(cache_dir, DataSource::Cache, engine, local_manifest);
+    let info = state.version_info(&app_version);
+    let _ = app.emit("data-updated", &info);
+    Ok(info)
+}
+
+/// 最多支持的敌方监控人数（覆盖 3v3 与 5v5 JJC）。
+pub const MAX_MONITOR_ENEMIES: usize = 5;
+
+/// 前端 WebView2 WASAPI 语音播放载荷。
+#[derive(Debug, Clone, Serialize)]
+pub struct VoiceAudioPayload {
+    pub wav_base64: String,
+    pub text: String,
+}
+
+/// 框选校准窗口所需的全屏截图与当前配置快照。
+#[derive(Debug, Clone, Serialize)]
+pub struct CalibrationFrame {
+    pub width: u32,
+    pub height: u32,
+    pub image_data_url: String,
+    pub config: BuffMonitorConfig,
+}
+
+/// 实时 Buff 语音监控状态快照（供前端 HUD 渲染）。
+#[derive(Debug, Clone, Serialize)]
+pub struct BuffMonitorStatus {
+    pub running: bool,
+    pub snapshots: Vec<EnemyStatusSnapshot>,
+    pub rules_loaded: usize,
+    pub voice_clips: usize,
+    pub templates_loaded: usize,
+}
+
+fn resolve_buff_icon_dirs(data_dir: &Path) -> Vec<PathBuf> {
+    let mut dirs = vec![data_dir.join("buff_icons"), data_dir.join("skills")];
+    if let Some(parent) = data_dir.parent() {
+        dirs.push(parent.join("public").join("skills"));
+    }
+    dirs
+}
+
+fn load_buff_rules_from_data_dir(data_dir: &Path) -> Result<BuffRulesFile, String> {
+    BuffRulesFile::load_from_path(&data_dir.join("buff-rules.json"))
+}
+
+fn current_enemy_classes(
+    state: &AppState,
+    override_enemies: Option<Vec<String>>,
+    min_slots: usize,
+) -> Vec<String> {
+    let mut list = if let Some(raw) = override_enemies {
+        raw.into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty() && s != "未知")
+            .take(MAX_MONITOR_ENEMIES)
+            .collect::<Vec<_>>()
+    } else {
+        state
+            .last
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|l| l.enemies.iter().take(MAX_MONITOR_ENEMIES).cloned().collect())
+            .unwrap_or_default()
+    };
+    let target_len = list.len().max(min_slots).min(MAX_MONITOR_ENEMIES);
+    while list.len() < target_len {
+        list.push(String::new());
+    }
+    list
+}
+
+fn resolve_row_classes(
+    cfg: &BuffMonitorConfig,
+    lineup_enemies: &[String],
+    slot_count: usize,
+) -> Vec<String> {
+    let target_len = slot_count
+        .max(lineup_enemies.len())
+        .min(MAX_MONITOR_ENEMIES);
+    (0..target_len)
+        .map(|i| {
+            let manual = cfg
+                .row_classes
+                .get(i)
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty() && *s != "未知" && *s != "自动");
+            if let Some(cls) = manual {
+                return cls.to_string();
+            }
+            lineup_enemies
+                .get(i)
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty() && *s != "未知")
+                .unwrap_or("")
+                .to_string()
+        })
+        .collect()
+}
+
+/// 启动 JJC 敌方 Buff 实时识别与语音播报后台循环（最多支持 5 人，按行精准过滤心法模板）。
+#[tauri::command]
+pub fn start_buff_monitor(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    enemies: Option<Vec<String>>,
+) -> Result<BuffMonitorStatus, String> {
+    let mut cfg = state.config.lock().unwrap().buff_monitor.clone();
+    cfg.buff_row_starts.truncate(MAX_MONITOR_ENEMIES);
+    cfg.mark_slots.truncate(MAX_MONITOR_ENEMIES);
+    cfg.row_marks.truncate(MAX_MONITOR_ENEMIES);
+    cfg.row_classes.truncate(MAX_MONITOR_ENEMIES);
+
+    let data_dir = PathBuf::from(state.data_dir());
+    let rules = Arc::new(load_buff_rules_from_data_dir(&data_dir)?);
+    let rules_loaded = rules.classes.len();
+
+    let clips_dir = data_dir.join("voice_clips");
+    let clips = Arc::new(VoiceClipBank::load_dir(&clips_dir)?);
+    let voice_clips = std::fs::read_dir(&clips_dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("wav"))
+                .count()
+        })
+        .unwrap_or(0);
+
+    let lineup_enemies = current_enemy_classes(&state, enemies, 0);
+    let enemy_classes = resolve_row_classes(&cfg, &lineup_enemies, cfg.buff_row_starts.len());
+    // 模板候选池：仅加载「各行已指定心法 + 顶部敌方阵容已选心法」，杜绝跨门派误识别。
+    let mut template_scope: Vec<String> = enemy_classes
+        .iter()
+        .chain(lineup_enemies.iter())
+        .filter(|c| !c.trim().is_empty() && c.as_str() != "未知")
+        .cloned()
+        .collect();
+    template_scope.sort();
+    template_scope.dedup();
+
+    let icon_dirs_owned = resolve_buff_icon_dirs(&data_dir);
+    let icon_dir_refs: Vec<&Path> = icon_dirs_owned.iter().map(|p| p.as_path()).collect();
+    let mark_dir = data_dir.join("mark_icons");
+    let mark_dir_opt = mark_dir.is_dir().then_some(mark_dir.as_path());
+    let bank = Arc::new(MatchTemplateBank::load_for_match(
+        &rules,
+        &template_scope,
+        &icon_dir_refs,
+        mark_dir_opt,
+        24,
+    ));
+    let templates_loaded = bank.buff_templates.len();
+
+    let assigned_talents = state.talent.lock().unwrap().assigned_map();
+    let app_for_emit = app.clone();
+    let app_for_voice = app.clone();
+    let runtime = BuffMonitorRuntime::start(
+        cfg,
+        enemy_classes.clone(),
+        rules,
+        bank,
+        clips,
+        move |snaps| {
+            let _ = app_for_emit.emit("buff-monitor-status", &snaps);
+        },
+        move |wav_bytes, text| {
+            let payload = VoiceAudioPayload {
+                wav_base64: base64_encode(&wav_bytes),
+                text,
+            };
+            let _ = app_for_voice.emit("buff-voice-play", &payload);
+        },
+    );
+
+    // 同步当前已识别/手动选择的敌方奇穴到状态机。
+    for (slot, cls) in enemy_classes.iter().enumerate() {
+        if let Some(talents) = assigned_talents.get(cls) {
+            runtime.apply_talents(slot, talents.clone());
+        }
+    }
+
+    let snapshots = runtime.snapshots();
+    {
+        let mut guard = state.buff_monitor.lock().unwrap();
+        if let Some(prev) = guard.take() {
+            prev.stop();
+        }
+        *guard = Some(runtime);
+    }
+
+    Ok(BuffMonitorStatus {
+        running: true,
+        snapshots,
+        rules_loaded,
+        voice_clips,
+        templates_loaded,
+    })
+}
+
+/// 停止实时 Buff 监控循环。
+#[tauri::command]
+pub fn stop_buff_monitor(state: State<'_, AppState>) -> Result<BuffMonitorStatus, String> {
+    if let Some(prev) = state.buff_monitor.lock().unwrap().take() {
+        prev.stop();
+    }
+    Ok(get_buff_monitor_status(state))
+}
+
+/// 手动为某个标点槽位（0..5）指定/清除心法（空串或「自动」表示跟随敌方阵容）。
+/// 若当前监控正在运行，立即热重启应用新心法的模板与爆发/解控 CD。
+#[tauri::command]
+pub fn set_monitor_row_class(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    slot: usize,
+    class_name: String,
+    enemies: Option<Vec<String>>,
+) -> Result<BuffMonitorStatus, String> {
+    if slot >= MAX_MONITOR_ENEMIES {
+        return Err(format!("槽位越界：{slot}"));
+    }
+    let cleaned = class_name.trim();
+    let stored = if cleaned.is_empty() || cleaned == "自动" || cleaned == "未知" {
+        String::new()
+    } else {
+        cleaned.to_string()
+    };
+    {
+        let mut cfg = state.config.lock().unwrap();
+        if cfg.buff_monitor.row_classes.len() <= slot {
+            cfg.buff_monitor.row_classes.resize(slot + 1, String::new());
+        }
+        cfg.buff_monitor.row_classes[slot] = stored;
+        cfg.buff_monitor.row_classes.truncate(MAX_MONITOR_ENEMIES);
+        cfg.save();
+    }
+    let is_running = state.buff_monitor.lock().unwrap().is_some();
+    if is_running {
+        start_buff_monitor(state, app, enemies)
+    } else {
+        Ok(get_buff_monitor_status(state))
+    }
+}
+
+/// 重置本局敌方 CD 与状态机（换局或手动清零）。
+#[tauri::command]
+pub fn reset_buff_monitor(
+    state: State<'_, AppState>,
+    enemies: Option<Vec<String>>,
+) -> Result<BuffMonitorStatus, String> {
+    let min_slots = state
+        .config
+        .lock()
+        .unwrap()
+        .buff_monitor
+        .buff_row_starts
+        .len();
+    let enemy_classes = current_enemy_classes(&state, enemies, min_slots);
+    if let Some(rt) = state.buff_monitor.lock().unwrap().as_ref() {
+        rt.reset_match(&enemy_classes);
+    }
+    Ok(get_buff_monitor_status(state))
+}
+
+/// 查询当前实时监控运行状态与最新快照。
+#[tauri::command]
+pub fn get_buff_monitor_status(state: State<'_, AppState>) -> BuffMonitorStatus {
+    let data_dir = PathBuf::from(state.data_dir());
+    let rules_loaded = load_buff_rules_from_data_dir(&data_dir)
+        .map(|r| r.classes.len())
+        .unwrap_or(0);
+    let clips_dir = data_dir.join("voice_clips");
+    let voice_clips = std::fs::read_dir(&clips_dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("wav"))
+                .count()
+        })
+        .unwrap_or(0);
+
+    let guard = state.buff_monitor.lock().unwrap();
+    match guard.as_ref() {
+        Some(rt) => BuffMonitorStatus {
+            running: true,
+            snapshots: rt.snapshots(),
+            rules_loaded,
+            voice_clips,
+            templates_loaded: rt.templates_loaded(),
+        },
+        None => BuffMonitorStatus {
+            running: false,
+            snapshots: Vec::new(),
+            rules_loaded,
+            voice_clips,
+            templates_loaded: 0,
+        },
+    }
+}
+
+/// 合成一条试听语音 WAV（返回 base64 给前端 WebView2 WASAPI 播放，彻底规避 Windows MME PlaySoundW 失败）。
+#[tauri::command]
+pub async fn test_voice_alert(
+    state: State<'_, AppState>,
+    target: String,
+    kind: String,
+) -> Result<VoiceAudioPayload, String> {
+    let data_dir = PathBuf::from(state.data_dir());
+    let alert_kind = match kind.as_str() {
+        "catchable" | "可以抓死" => AlertKind::Catchable,
+        _ => AlertKind::Burst,
+    };
+    let alert = VoiceAlert {
+        slot: 0,
+        target_label: if target.trim().is_empty() {
+            "白云".into()
+        } else {
+            target.trim().to_string()
+        },
+        kind: alert_kind,
+        timestamp_ms: 0,
+    };
+    let text = alert.full_text();
+    let wav = tauri::async_runtime::spawn_blocking(move || {
+        let bank = VoiceClipBank::load_dir(&data_dir.join("voice_clips"))?;
+        bank.synthesize_alert(&alert)
+    })
+    .await
+    .map_err(|e| format!("语音合成线程异常：{e}"))??;
+    Ok(VoiceAudioPayload {
+        wav_base64: base64_encode(&wav),
+        text,
+    })
+}
+
+/// 截取当前游戏画面并弹出全屏 1:1 框选校准窗口。
+#[tauri::command]
+pub async fn open_buff_calibration(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let monitor_cfg = state.config.lock().unwrap().buff_monitor.clone();
+    let frame = tauri::async_runtime::spawn_blocking(move || -> Result<CalibrationFrame, String> {
+        let captured = capture::capture_game_or_screen()?;
+        let (width, height) = (captured.image.width(), captured.image.height());
+        let mut png_bytes = Vec::new();
+        {
+            let mut cursor = std::io::Cursor::new(&mut png_bytes);
+            captured
+                .image
+                .write_to(&mut cursor, image::ImageFormat::Png)
+                .map_err(|e| format!("编码校准截图失败：{e}"))?;
+        }
+        Ok(CalibrationFrame {
+            width,
+            height,
+            image_data_url: format!("data:image/png;base64,{}", base64_encode(&png_bytes)),
+            config: monitor_cfg,
+        })
+    })
+    .await
+    .map_err(|e| format!("截屏线程异常：{e}"))??;
+
+    *state.calibration_frame.lock().unwrap() = Some(frame);
+
+    if let Some(existing) = app.get_webview_window("calibration") {
+        let _ = existing.close();
+    }
+
+    tauri::WebviewWindowBuilder::new(
+        &app,
+        "calibration",
+        tauri::WebviewUrl::App("index.html?mode=calibration".into()),
+    )
+    .title("JJC Buff 框选校准")
+    .fullscreen(true)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .build()
+    .map_err(|e| format!("创建框选校准窗口失败：{e}"))?;
+
+    Ok(())
+}
+
+/// 供框选校准窗口拉取刚截取的游戏画面与当前配置。
+#[tauri::command]
+pub fn get_calibration_frame(state: State<'_, AppState>) -> Result<CalibrationFrame, String> {
+    state
+        .calibration_frame
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| "暂无可用校准截图，请重新点击「框选校准」".to_string())
+}
+
+/// 保存框选结果（最多 5 人，每行只需 Buff 首格 + 绑定标记名），通知主悬浮窗刷新并关闭校准窗口。
+#[tauri::command]
+pub fn finish_buff_calibration(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    buff_row_starts: Vec<SlotRect>,
+    row_marks: Option<Vec<String>>,
+    mark_slots: Option<Vec<SlotRect>>,
+) -> Result<BuffMonitorConfig, String> {
+    let mut next_monitor_cfg = {
+        let mut cfg = state.config.lock().unwrap();
+        cfg.buff_monitor.buff_row_starts = buff_row_starts
+            .into_iter()
+            .take(MAX_MONITOR_ENEMIES)
+            .collect();
+        if let Some(marks) = row_marks {
+            cfg.buff_monitor.row_marks = marks
+                .into_iter()
+                .take(MAX_MONITOR_ENEMIES)
+                .collect();
+        }
+        if let Some(slots) = mark_slots {
+            cfg.buff_monitor.mark_slots = slots
+                .into_iter()
+                .take(MAX_MONITOR_ENEMIES)
+                .collect();
+        } else {
+            cfg.buff_monitor.mark_slots.clear();
+        }
+        cfg.save();
+        cfg.buff_monitor.clone()
+    };
+    next_monitor_cfg.buff_row_starts.truncate(MAX_MONITOR_ENEMIES);
+    next_monitor_cfg.row_marks.truncate(MAX_MONITOR_ENEMIES);
+    next_monitor_cfg.mark_slots.truncate(MAX_MONITOR_ENEMIES);
+
+    *state.calibration_frame.lock().unwrap() = None;
+    let _ = app.emit("buff-calibration-saved", &next_monitor_cfg);
+    if let Some(win) = app.get_webview_window("calibration") {
+        let _ = win.close();
+    }
+    Ok(next_monitor_cfg)
+}
+
+/// 取消框选并关闭校准窗口。
+#[tauri::command]
+pub fn cancel_buff_calibration(app: AppHandle, state: State<'_, AppState>) {
+    *state.calibration_frame.lock().unwrap() = None;
+    if let Some(win) = app.get_webview_window("calibration") {
+        let _ = win.close();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_state_hot_reloads_runtime_and_guide_engine() {
+        let dir1 = std::env::temp_dir().join(format!("jjc-hot-reload-1-{}", std::process::id()));
+        let dir2 = std::env::temp_dir().join(format!("jjc-hot-reload-2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir1);
+        let _ = std::fs::remove_dir_all(&dir2);
+        std::fs::create_dir_all(&dir1).unwrap();
+        std::fs::create_dir_all(&dir2).unwrap();
+
+        let state = AppState {
+            config: Mutex::new(Config::default()),
+            runtime: RwLock::new(DataRuntime {
+                data_dir: dir1.clone(),
+                icons_dir: dir1.join("icons"),
+                talent_icons_dir: dir1.join("talent_icons"),
+                data_source: DataSource::Bundled,
+                manifest: Some(LocalDataManifest {
+                    data_version: "2026.12.12.1".into(),
+                    published_at: "2026-12-12T20:00:00+08:00".into(),
+                }),
+                guide: Arc::new(guide::GuideEngine {
+                    combos: HashMap::new(),
+                    classes: HashMap::new(),
+                    matchups: Vec::new(),
+                    generic: crate::model::GenericGuide::default(),
+                    talents: HashMap::new(),
+                }),
+            }),
+            last: Mutex::new(None),
+            talent: Mutex::new(TalentState::default()),
+            last_card: Mutex::new(None),
+            pushing: std::sync::atomic::AtomicBool::new(false),
+            data_updating: std::sync::atomic::AtomicBool::new(false),
+            buff_monitor: Mutex::new(None),
+            calibration_frame: Mutex::new(None),
+        };
+
+        assert_eq!(state.version_info("0.1.0").data_version, "2026.12.12.1");
+        assert_eq!(state.version_info("0.1.0").data_source, DataSource::Bundled);
+        assert!(state.guide().combos.is_empty());
+
+        let mut new_combos = HashMap::new();
+        new_combos.insert(
+            "热重载组合".to_string(),
+            crate::model::ComboGuide {
+                key: "热重载组合".into(),
+                name: "热重载组合".into(),
+                sections: vec![],
+            },
+        );
+        let new_engine = guide::GuideEngine {
+            combos: new_combos,
+            classes: HashMap::new(),
+            matchups: Vec::new(),
+            generic: crate::model::GenericGuide::default(),
+            talents: HashMap::new(),
+        };
+        state.reload_runtime(
+            dir2.clone(),
+            DataSource::Cache,
+            new_engine,
+            LocalDataManifest {
+                data_version: "2026.12.13.1".into(),
+                published_at: "2026-12-13T10:00:00+08:00".into(),
+            },
+        );
+
+        let info = state.version_info("0.1.0");
+        assert_eq!(info.data_version, "2026.12.13.1");
+        assert_eq!(info.data_source, DataSource::Cache);
+        assert_eq!(state.data_dir(), dir2.to_string_lossy());
+        assert!(state.guide().combos.contains_key("热重载组合"));
+
+        let _ = std::fs::remove_dir_all(&dir1);
+        let _ = std::fs::remove_dir_all(&dir2);
+    }
 
     fn slot(name: Option<&str>) -> SlotMatch {
         SlotMatch { name: name.map(Into::into), id: None, score: 0.9 }
@@ -883,5 +2013,214 @@ mod tests {
         assert!(normalize_talent_names(vec!["奇".repeat(25)]).is_err());
         assert!(normalize_talent_names(vec![" 破重围 ".into()]).is_ok());
         assert!(normalize_talent_names(vec!["偃守孤旌".into()]).is_ok());
+    }
+
+    #[test]
+    fn set_class_talents_replaces_dedupes_clears_and_keeps_pending() {
+        let mut ts = TalentState::default();
+        ts.record_scan(1, vec![slot(Some("青阳"))]);
+
+        // 手动选择去重保序，且不消费无关 pending
+        let hits = ts
+            .set_class_talents(
+                "天策",
+                vec![" 青阳 ".into(), "破重围".into(), "青阳".into(), "".into()],
+                0,
+            )
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].class, "天策");
+        assert_eq!(hits[0].talents, vec!["青阳".to_string(), "破重围".to_string()]);
+        assert_eq!(hits[0].unknown_slots, 0);
+        assert!(ts.pending().is_some(), "手动选奇穴不应误消费未归属的扫描结果");
+
+        // 增删其他心法互不影响
+        ts.set_class_talents("藏剑", vec!["探梅".into()], 0).unwrap();
+        let map = ts.assigned_map();
+        assert_eq!(map.get("天策"), Some(&vec!["青阳".to_string(), "破重围".to_string()]));
+        assert_eq!(map.get("藏剑"), Some(&vec!["探梅".to_string()]));
+
+        // 空列表清空该心法，保留其他心法
+        let hits = ts.set_class_talents("天策", vec![], 0).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].class, "藏剑");
+        assert!(!ts.assigned_map().contains_key("天策"));
+
+        // 非法奇穴名被拒绝，原有归属不受影响
+        assert!(ts
+            .set_class_talents("藏剑", vec!["<script>".into()], 0)
+            .is_err());
+        assert_eq!(
+            ts.assigned_map().get("藏剑"),
+            Some(&vec!["探梅".to_string()])
+        );
+    }
+
+    #[test]
+    fn retain_enemies_prunes_removed_classes_and_clears_pending() {
+        let mut ts = TalentState::default();
+        ts.record_scan(1, vec![slot(Some("青阳"))]);
+        ts.set_class_talents("天策", vec!["青阳".into()], 0).unwrap();
+        ts.set_class_talents("藏剑", vec!["探梅".into()], 0).unwrap();
+        ts.set_class_talents("奶花", vec!["金针".into()], 0).unwrap();
+
+        // 切换 2 号位「藏剑 -> 冰心」：清理藏剑旧奇穴，保留天策与奶花
+        let hits = ts.retain_enemies(&["天策".into(), "冰心".into(), "奶花".into()]);
+        assert!(ts.pending().is_none(), "切换阵容应清空未归属的 pending 扫描");
+        assert_eq!(hits.len(), 2);
+        let map = ts.assigned_map();
+        assert!(map.contains_key("天策"));
+        assert!(map.contains_key("奶花"));
+        assert!(!map.contains_key("藏剑"));
+    }
+
+    #[test]
+    fn collect_class_talents_merges_info_slots_and_guide_entries() {
+        let root = temp_dir("class-talents");
+        std::fs::write(
+            root.join("talent-info.json"),
+            r#"{
+              "version": 1,
+              "classes": {
+                "天策": {
+                  "slots": [
+                    {
+                      "slot": 2,
+                      "talents": [
+                        {"name": "青阳", "description": "青阳官方说明", "source": "https://example.com/q"}
+                      ]
+                    },
+                    {
+                      "slot": 1,
+                      "talents": [
+                        {"name": "龙驭", "description": "龙驭官方说明", "source": ""}
+                      ]
+                    }
+                  ]
+                }
+              }
+            }"#,
+        )
+        .unwrap();
+
+        let mut talents_map = HashMap::new();
+        talents_map.insert(
+            "天策".to_string(),
+            crate::model::TalentGuide {
+                talents: vec![
+                    crate::model::TalentEntry {
+                        name: "青阳".into(),
+                        points: vec![crate::model::Point {
+                            text: "青阳应对要点".into(),
+                            source: "".into(),
+                            freshness: "".into(),
+                        }],
+                    },
+                    crate::model::TalentEntry {
+                        name: "破重围".into(),
+                        points: vec![
+                            crate::model::Point {
+                                text: "要点1".into(),
+                                source: "".into(),
+                                freshness: "".into(),
+                            },
+                            crate::model::Point {
+                                text: "要点2".into(),
+                                source: "".into(),
+                                freshness: "".into(),
+                            },
+                        ],
+                    },
+                ],
+            },
+        );
+        let engine = guide::GuideEngine {
+            combos: HashMap::new(),
+            classes: HashMap::new(),
+            matchups: Vec::new(),
+            generic: crate::model::GenericGuide::default(),
+            talents: talents_map,
+        };
+
+        let opts = collect_class_talents(&engine, &root, "天策");
+        // 先按重数 1 -> 2 排列，再附带 talents.json 额外条目（去重）
+        assert_eq!(opts.len(), 3);
+        assert_eq!(opts[0].name, "龙驭");
+        assert_eq!(opts[0].slot, Some(1));
+        assert!(!opts[0].has_guide);
+        assert_eq!(opts[0].description, "龙驭官方说明");
+
+        assert_eq!(opts[1].name, "青阳");
+        assert_eq!(opts[1].slot, Some(2));
+        assert!(opts[1].has_guide);
+        assert_eq!(opts[1].guide_count, 1);
+
+        assert_eq!(opts[2].name, "破重围");
+        assert_eq!(opts[2].slot, None);
+        assert!(opts[2].has_guide);
+        assert_eq!(opts[2].guide_count, 2);
+
+        // 未知/空心法返回空列表
+        assert!(collect_class_talents(&engine, &root, "未知").is_empty());
+        assert!(collect_class_talents(&engine, &root, "").is_empty());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn collect_class_talents_works_for_class_only_in_talents_json() {
+        let root = temp_dir("class-talents-only-json");
+        let mut talents_map = HashMap::new();
+        talents_map.insert(
+            "藏剑".to_string(),
+            crate::model::TalentGuide {
+                talents: vec![
+                    crate::model::TalentEntry {
+                        name: "霞流宝石".into(),
+                        points: vec![crate::model::Point {
+                            text: "要点1".into(),
+                            source: "".into(),
+                            freshness: "".into(),
+                        }],
+                    },
+                    crate::model::TalentEntry {
+                        name: "松舍问霞".into(),
+                        points: vec![
+                            crate::model::Point {
+                                text: "要点1".into(),
+                                source: "".into(),
+                                freshness: "".into(),
+                            },
+                            crate::model::Point {
+                                text: "要点2".into(),
+                                source: "".into(),
+                                freshness: "".into(),
+                            },
+                            crate::model::Point {
+                                text: "要点3".into(),
+                                source: "".into(),
+                                freshness: "".into(),
+                            },
+                        ],
+                    },
+                ],
+            },
+        );
+        let engine = guide::GuideEngine {
+            combos: HashMap::new(),
+            classes: HashMap::new(),
+            matchups: Vec::new(),
+            generic: crate::model::GenericGuide::default(),
+            talents: talents_map,
+        };
+
+        let opts = collect_class_talents(&engine, &root, "藏剑");
+        assert_eq!(opts.len(), 2);
+        // 攻略条数多的排在前面
+        assert_eq!(opts[0].name, "松舍问霞");
+        assert_eq!(opts[0].guide_count, 3);
+        assert_eq!(opts[1].name, "霞流宝石");
+        assert_eq!(opts[1].guide_count, 1);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

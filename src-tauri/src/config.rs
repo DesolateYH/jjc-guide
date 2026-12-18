@@ -155,6 +155,69 @@ impl Default for NapcatConfig {
     }
 }
 
+/// JJC 敌方 Buff 实时识别与语音播报配置（全部 serde(default) 兼容旧配置）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BuffMonitorConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_monitor_fps")]
+    pub fps: u8,
+    #[serde(default = "default_monitor_max_slots")]
+    pub max_slots_per_row: u8,
+    #[serde(default = "default_monitor_icon_gap_px")]
+    pub icon_gap_px: u16,
+    #[serde(default = "default_monitor_threshold")]
+    pub match_threshold: f32,
+    /// 3 行敌方 Buff 监控的起始单格归一化矩形（x, y, 图标宽, 图标高）。
+    #[serde(default)]
+    pub buff_row_starts: Vec<SlotRect>,
+    /// 3~5 行对应的团队标点图标归一化矩形（保留向后兼容，可为空）。
+    #[serde(default)]
+    pub mark_slots: Vec<SlotRect>,
+    /// 每一行固定绑定的团队标记名（如 ["白云", "小剑", "斧头", "钩子", "红鼓"]）。
+    #[serde(default)]
+    pub row_marks: Vec<String>,
+    /// 每一行手动指定的心法名（如 ["天策", "冰心", "刀宗"]；为空时自动跟随阵容槽位）。
+    #[serde(default)]
+    pub row_classes: Vec<String>,
+    /// 语音播报音量（0.0..=1.0，默认 1.0）。
+    #[serde(default = "default_monitor_volume")]
+    pub volume: f32,
+}
+
+fn default_monitor_fps() -> u8 {
+    5
+}
+fn default_monitor_max_slots() -> u8 {
+    8
+}
+fn default_monitor_icon_gap_px() -> u16 {
+    2
+}
+fn default_monitor_threshold() -> f32 {
+    0.70
+}
+fn default_monitor_volume() -> f32 {
+    1.0
+}
+
+impl Default for BuffMonitorConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            fps: default_monitor_fps(),
+            max_slots_per_row: default_monitor_max_slots(),
+            icon_gap_px: default_monitor_icon_gap_px(),
+            match_threshold: default_monitor_threshold(),
+            buff_row_starts: Vec::new(),
+            mark_slots: Vec::new(),
+            row_marks: Vec::new(),
+            row_classes: Vec::new(),
+            volume: default_monitor_volume(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     /// 己方预设组合 key，如 "策藏" / "冰蓬" / "策蓬"
@@ -182,6 +245,9 @@ pub struct Config {
     /// 已用真实面板截图标定，见 `default_talent_profiles()`。
     #[serde(default = "default_talent_profiles")]
     pub talent_profiles: HashMap<String, Vec<SlotRect>>,
+    /// 敌方 Buff 实时语音监控配置。
+    #[serde(default)]
+    pub buff_monitor: BuffMonitorConfig,
 }
 
 impl Default for Config {
@@ -195,6 +261,7 @@ impl Default for Config {
             napcat: NapcatConfig::default(),
             talent_hotkey: default_talent_hotkey(),
             talent_profiles: default_talent_profiles(),
+            buff_monitor: BuffMonitorConfig::default(),
         }
     }
 }
