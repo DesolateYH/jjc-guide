@@ -1,0 +1,777 @@
+{
+  "奶毒": {
+    "skills": {
+      "蛊虫献祭": {
+        "role": "stun_break",
+        "default_cd": 27,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "蛊虫献祭",
+          "风蜈献祭"
+        ],
+        "blind_spot": false
+      },
+      "女娲补天": {
+        "role": "stun_break",
+        "default_cd": 57,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "女娲补天",
+          "求凰"
+        ],
+        "blind_spot": false
+      },
+      "千蝶吐瑞": {
+        "role": "burst",
+        "default_cd": 78,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "千蝶吐瑞"
+        ],
+        "blind_spot": false
+      },
+      "化蝶": {
+        "role": "defense",
+        "default_cd": 30,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "化蝶",
+          "穿蝶化羽"
+        ],
+        "blind_spot": false
+      },
+      "蝉蜕": {
+        "role": "defense",
+        "default_cd": 240,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "蝉蜕"
+        ],
+        "blind_spot": false
+      },
+      "孔雀引": {
+        "role": "defense",
+        "default_cd": 75,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "展屏"
+        ],
+        "blind_spot": false
+      },
+      "圣手织天": {
+        "role": "defense",
+        "default_cd": 17,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "圣手织天"
+        ],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "蛊虫献祭": {
+        "icon": "2762.png",
+        "tags": [
+          "cc_immune"
+        ],
+        "inferred_skill": "蛊虫献祭"
+      },
+      "风蜈献祭": {
+        "icon": "2780.png",
+        "tags": [
+          "cc_immune"
+        ],
+        "inferred_skill": "蛊虫献祭"
+      },
+      "女娲补天": {
+        "icon": "2743.png",
+        "tags": [
+          "burst",
+          "major_defense"
+        ],
+        "inferred_skill": "女娲补天"
+      },
+      "求凰": {
+        "icon": "14141.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "女娲补天"
+      },
+      "千蝶吐瑞": {
+        "icon": "2748.png",
+        "tags": [
+          "burst",
+          "cc_immune"
+        ],
+        "inferred_skill": "千蝶吐瑞"
+      },
+      "化蝶": {
+        "icon": "2830.png",
+        "tags": [
+          "invuln"
+        ],
+        "inferred_skill": "化蝶"
+      },
+      "穿蝶化羽": {
+        "icon": "19184.png",
+        "tags": [
+          "cc_immune"
+        ],
+        "inferred_skill": "化蝶"
+      },
+      "蝉蜕": {
+        "icon": "2806.png",
+        "tags": [
+          "cc_immune"
+        ],
+        "inferred_skill": "蝉蜕"
+      },
+      "展屏": {
+        "icon": "17709.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "孔雀引"
+      },
+      "圣手织天": {
+        "icon": "3028.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "圣手织天"
+      }
+    },
+    "talent_overrides": {
+      "求凰": {
+        "skill": "女娲补天",
+        "cd_delta": -30,
+        "charges_delta": 0
+      },
+      "浮幽": {
+        "skill": "千蝶吐瑞",
+        "cd_delta": -30,
+        "charges_delta": 1
+      },
+      "悬日": {
+        "skill": "圣手织天",
+        "cd_delta": -2,
+        "charges_delta": 1
+      },
+      "金瓯": {
+        "skill": "蛊虫献祭",
+        "cd_delta": -2,
+        "charges_delta": 0
+      },
+      "穿蝶": {
+        "skill": "化蝶",
+        "cd_delta": 10,
+        "charges_delta": 0
+      }
+    }
+  },
+  "奶花": {
+    "skills": {
+      "星楼月影": {
+        "role": "stun_break",
+        "default_cd": 18,
+        "default_charges": 2,
+        "trigger_buffs": [
+          "星楼月影"
+        ],
+        "blind_spot": false
+      },
+      "太阴指": {
+        "role": "stun_break",
+        "default_cd": 22,
+        "default_charges": 1,
+        "trigger_buffs": [],
+        "blind_spot": true
+      },
+      "水月无间": {
+        "role": "burst",
+        "default_cd": 60,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "水月无间",
+          "生脉"
+        ],
+        "blind_spot": false
+      },
+      "春泥护花": {
+        "role": "defense",
+        "default_cd": 20,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "春泥护花"
+        ],
+        "blind_spot": false
+      },
+      "折叶笼花": {
+        "role": "defense",
+        "default_cd": 55,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "笼花"
+        ],
+        "blind_spot": false
+      },
+      "大针": {
+        "role": "burst",
+        "default_cd": 37,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "大针"
+        ],
+        "blind_spot": false
+      },
+      "归园": {
+        "role": "defense",
+        "default_cd": 60,
+        "default_charges": 1,
+        "trigger_buffs": [],
+        "blind_spot": false
+      },
+      "听风吹雪": {
+        "role": "defense",
+        "default_cd": 60,
+        "default_charges": 1,
+        "trigger_buffs": [],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "星楼月影": {
+        "icon": "1520.png",
+        "tags": [
+          "cc_immune",
+          "major_defense"
+        ],
+        "inferred_skill": "星楼月影"
+      },
+      "水月无间": {
+        "icon": "1522.png",
+        "tags": [
+          "burst",
+          "cc_immune"
+        ],
+        "inferred_skill": "水月无间"
+      },
+      "生脉": {
+        "icon": "3002.png",
+        "tags": [
+          "cc_immune"
+        ],
+        "inferred_skill": "水月无间"
+      },
+      "春泥护花": {
+        "icon": "413.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "春泥护花"
+      },
+      "笼花": {
+        "icon": "16602.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "折叶笼花"
+      },
+      "沃土": {
+        "icon": "13437.png",
+        "tags": [
+          "cc_immune"
+        ]
+      },
+      "大针": {
+        "icon": "14148.png",
+        "tags": [
+          "burst",
+          "major_defense"
+        ],
+        "inferred_skill": "大针"
+      },
+      "轻燕": {
+        "icon": "19180.png",
+        "tags": [
+          "major_defense"
+        ]
+      },
+      "毫针": {
+        "icon": "1521.png",
+        "tags": [
+          "major_defense"
+        ]
+      }
+    },
+    "talent_overrides": {
+      "轻鸿": {
+        "skill": "太阴指",
+        "cd_delta": -5,
+        "charges_delta": 1
+      },
+      "星移": {
+        "skill": "星楼月影",
+        "cd_delta": -1,
+        "charges_delta": 0
+      }
+    }
+  },
+  "奶秀": {
+    "skills": {
+      "鹊踏枝": {
+        "role": "stun_break",
+        "default_cd": 60,
+        "default_charges": 2,
+        "trigger_buffs": [
+          "鹊踏枝"
+        ],
+        "blind_spot": false
+      },
+      "蝶弄足": {
+        "role": "stun_break",
+        "default_cd": 75,
+        "default_charges": 2,
+        "trigger_buffs": [
+          "蝶弄足"
+        ],
+        "blind_spot": false
+      },
+      "水榭花盈": {
+        "role": "stun_break",
+        "default_cd": 50,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "水榭花盈"
+        ],
+        "blind_spot": false
+      },
+      "冥泽": {
+        "role": "defense",
+        "default_cd": 165,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "冥泽"
+        ],
+        "blind_spot": false
+      },
+      "天地低昂": {
+        "role": "defense",
+        "default_cd": 70,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "天地低昂"
+        ],
+        "blind_spot": false
+      },
+      "风袖低昂": {
+        "role": "defense",
+        "default_cd": 33,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "风袖低昂"
+        ],
+        "blind_spot": false
+      },
+      "朝云暮雪": {
+        "role": "defense",
+        "default_cd": 60,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "朝云暮雪"
+        ],
+        "blind_spot": false
+      },
+      "繁音急节": {
+        "role": "burst",
+        "default_cd": 60,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "繁音急节",
+          "雾雨"
+        ],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "鹊踏枝": {
+        "icon": "912.png",
+        "tags": [
+          "cc_immune",
+          "major_defense"
+        ],
+        "inferred_skill": "鹊踏枝"
+      },
+      "蝶弄足": {
+        "icon": "915.png",
+        "tags": [
+          "cc_immune"
+        ],
+        "inferred_skill": "蝶弄足"
+      },
+      "水榭花盈": {
+        "icon": "902.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "水榭花盈"
+      },
+      "冥泽": {
+        "icon": "2955.png",
+        "tags": [
+          "invuln"
+        ],
+        "inferred_skill": "冥泽"
+      },
+      "天地低昂": {
+        "icon": "1498.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "天地低昂"
+      },
+      "风袖低昂": {
+        "icon": "1507.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "风袖低昂"
+      },
+      "朝云暮雪": {
+        "icon": "24986.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "朝云暮雪"
+      },
+      "繁音急节": {
+        "icon": "1502.png",
+        "tags": [
+          "burst"
+        ],
+        "inferred_skill": "繁音急节"
+      },
+      "雾雨": {
+        "icon": "1504.png",
+        "tags": [
+          "cc_immune",
+          "major_defense"
+        ]
+      }
+    },
+    "talent_overrides": {
+      "敛襟": {
+        "skill": "鹊踏枝",
+        "cd_delta": -2,
+        "charges_delta": 0
+      },
+      "穿枝": {
+        "skill": "蝶弄足",
+        "cd_delta": -20,
+        "charges_delta": 0
+      },
+      "月白": {
+        "skill": "天地低昂",
+        "cd_delta": 0,
+        "charges_delta": 1
+      }
+    }
+  },
+  "奶药": {
+    "skills": {
+      "逐云寒蕊": {
+        "role": "stun_break",
+        "default_cd": 60,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "逐云寒蕊"
+        ],
+        "blind_spot": false
+      },
+      "绿野蔓生": {
+        "role": "stun_break",
+        "default_cd": 30,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "绿野蔓生"
+        ],
+        "blind_spot": false
+      },
+      "当归四逆": {
+        "role": "defense",
+        "default_cd": 12,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "当归四逆"
+        ],
+        "blind_spot": false
+      },
+      "龙葵自苦": {
+        "role": "defense",
+        "default_cd": 20,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "龙葵"
+        ],
+        "blind_spot": false
+      },
+      "七情和合": {
+        "role": "burst",
+        "default_cd": 15,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "七情和合"
+        ],
+        "blind_spot": false
+      },
+      "若木倾柯": {
+        "role": "burst",
+        "default_cd": 120,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "若木"
+        ],
+        "blind_spot": false
+      },
+      "自馨": {
+        "role": "defense",
+        "default_cd": 240,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "自馨"
+        ],
+        "blind_spot": false
+      },
+      "凌然天风": {
+        "role": "defense",
+        "default_cd": 25,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "凌然天风"
+        ],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "逐云寒蕊": {
+        "icon": "15421.png",
+        "tags": [
+          "cc_immune",
+          "invuln"
+        ],
+        "inferred_skill": "逐云寒蕊"
+      },
+      "绿野蔓生": {
+        "icon": "15423.png",
+        "tags": [
+          "cc_immune"
+        ],
+        "inferred_skill": "绿野蔓生"
+      },
+      "当归四逆": {
+        "icon": "15412.png",
+        "tags": [
+          "cc_immune"
+        ],
+        "inferred_skill": "当归四逆"
+      },
+      "龙葵": {
+        "icon": "15413.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "龙葵自苦"
+      },
+      "七情和合": {
+        "icon": "15416.png",
+        "tags": [
+          "burst"
+        ],
+        "inferred_skill": "七情和合"
+      },
+      "若木": {
+        "icon": "15422.png",
+        "tags": [
+          "burst",
+          "invuln"
+        ],
+        "inferred_skill": "若木倾柯"
+      },
+      "自馨": {
+        "icon": "15703.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "自馨"
+      },
+      "凌然天风": {
+        "icon": "15405.png",
+        "tags": [
+          "cc_immune"
+        ],
+        "inferred_skill": "凌然天风"
+      }
+    },
+    "talent_overrides": {
+      "双生": {
+        "skill": "绿野蔓生",
+        "cd_delta": 0,
+        "charges_delta": 1
+      },
+      "若木": {
+        "skill": "七情和合",
+        "cd_delta": 0,
+        "charges_delta": 1
+      },
+      "密集": {
+        "skill": "七情和合",
+        "cd_delta": -3,
+        "charges_delta": 0
+      }
+    }
+  },
+  "奶歌": {
+    "skills": {
+      "疏影横斜": {
+        "role": "stun_break",
+        "default_cd": 28,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "疏影横斜",
+          "捣衣"
+        ],
+        "blind_spot": false
+      },
+      "孤影化双": {
+        "role": "stun_break",
+        "default_cd": 150,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "孤影化双"
+        ],
+        "blind_spot": false
+      },
+      "青霄飞羽": {
+        "role": "defense",
+        "default_cd": 32,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "青霄飞羽"
+        ],
+        "blind_spot": false
+      },
+      "云生结海": {
+        "role": "burst",
+        "default_cd": 70,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "云生结海"
+        ],
+        "blind_spot": false
+      },
+      "笑傲光阴": {
+        "role": "defense",
+        "default_cd": 70,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "笑傲光阴"
+        ],
+        "blind_spot": false
+      },
+      "迴梦逐光": {
+        "role": "defense",
+        "default_cd": 80,
+        "default_charges": 1,
+        "trigger_buffs": [],
+        "blind_spot": false
+      },
+      "流音": {
+        "role": "defense",
+        "default_cd": 240,
+        "default_charges": 1,
+        "trigger_buffs": [
+          "影护"
+        ],
+        "blind_spot": false
+      },
+      "杯水留影": {
+        "role": "defense",
+        "default_cd": 180,
+        "default_charges": 1,
+        "trigger_buffs": [],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "疏影横斜": {
+        "icon": "7066.png",
+        "tags": [
+          "cc_immune"
+        ],
+        "inferred_skill": "疏影横斜"
+      },
+      "捣衣": {
+        "icon": "7165.png",
+        "tags": [
+          "cc_immune"
+        ]
+      },
+      "孤影化双": {
+        "icon": "7052.png",
+        "tags": [
+          "burst",
+          "cc_immune"
+        ],
+        "inferred_skill": "孤影化双"
+      },
+      "青霄飞羽": {
+        "icon": "7078.png",
+        "tags": [
+          "cc_immune"
+        ],
+        "inferred_skill": "青霄飞羽"
+      },
+      "云生结海": {
+        "icon": "7048.png",
+        "tags": [
+          "burst",
+          "major_defense"
+        ],
+        "inferred_skill": "云生结海"
+      },
+      "笑傲光阴": {
+        "icon": "7068.png",
+        "tags": [
+          "major_defense"
+        ],
+        "inferred_skill": "笑傲光阴"
+      },
+      "影护": {
+        "icon": "7136.png",
+        "tags": [
+          "invuln",
+          "major_defense"
+        ],
+        "inferred_skill": "流音"
+      }
+    },
+    "talent_overrides": {
+      "超然": {
+        "skill": "孤影化双",
+        "cd_delta": -60,
+        "charges_delta": 0
+      },
+      "徊音": {
+        "skill": "孤影化双",
+        "cd_delta": -75,
+        "charges_delta": 0
+      },
+      "凝眉": {
+        "skill": "青霄飞羽",
+        "cd_delta": -5,
+        "charges_delta": 0
+      }
+    }
+  }
+}

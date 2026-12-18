@@ -1,0 +1,2188 @@
+{
+  "version": 1,
+  "description": "剑网3 JJC 关键气劲去重白名单，供玩家参考配置茗伊气劲监控；完整技能/奇穴规则见 data/buff-rules.json。",
+  "source": "data/buff-rules.json",
+  "totalBuffs": 156,
+  "buffs": [
+    "七情和合",
+    "万隙一斩",
+    "上将军印",
+    "且待时休",
+    "乘龙",
+    "九霄风雷",
+    "云栖松",
+    "云生结海",
+    "任驰骋",
+    "光明相",
+    "冥泽",
+    "凌然天风",
+    "凭虚御风",
+    "剑锋百锻",
+    "劫化",
+    "化蝶",
+    "千枝绽蕊",
+    "千秋万劫",
+    "千蝶吐瑞",
+    "千险",
+    "南风吐月",
+    "双生",
+    "啸如虎",
+    "啸日",
+    "四面楚歌",
+    "圣手织天",
+    "坐忘无我",
+    "大针",
+    "天地低昂",
+    "天工甲士",
+    "女娲补天",
+    "孤影化双",
+    "守如山",
+    "定波砥澜",
+    "定风凝云",
+    "寂灭蛊",
+    "展屏",
+    "山岳乘风",
+    "应天授命",
+    "当归四逆",
+    "影护",
+    "御",
+    "微妙风",
+    "心无旁骛",
+    "忘攸蛊",
+    "惊鸿游龙",
+    "扬威",
+    "折叶笼花",
+    "捣衣",
+    "探梅",
+    "散流霞",
+    "断江流",
+    "无尤",
+    "无惧",
+    "日月晦",
+    "星楼月影",
+    "春泥护花",
+    "晴昼",
+    "暗尘弥散",
+    "月落参横",
+    "朝云暮雪",
+    "梦泉虎跑",
+    "横断山河",
+    "毫针",
+    "水月无间",
+    "水榭花盈",
+    "求凰",
+    "汇灵合契",
+    "江逐月天",
+    "沃土",
+    "泉凝月",
+    "流梨",
+    "流火飞星",
+    "流音",
+    "浮光掠影",
+    "浮游天地",
+    "清绝影歌",
+    "游雾乘云",
+    "游风飘踪",
+    "澄神醒梦",
+    "激雷",
+    "灭影追风",
+    "烟雨行",
+    "物化天行",
+    "生太极",
+    "生脉",
+    "疏影横斜",
+    "疾如风",
+    "白虹贯日",
+    "盾墙",
+    "盾壁",
+    "盾立",
+    "破重围",
+    "碧海逍遥",
+    "神占",
+    "神占·山艮",
+    "神占·水坎",
+    "神遁",
+    "穿蝶化羽",
+    "突",
+    "窥影",
+    "笑傲光阴",
+    "笑醉狂",
+    "笼花",
+    "紫气东来",
+    "繁音急节",
+    "经脉循行",
+    "结魂缔约",
+    "绿野蔓生",
+    "自馨",
+    "舍身",
+    "若木",
+    "莺鸣柳",
+    "蛊影",
+    "蛊虫狂暴",
+    "蛊虫献祭",
+    "蝉蜕",
+    "蝶弄足",
+    "血怒",
+    "西楚悲歌",
+    "贪魔体",
+    "起卦",
+    "超然",
+    "踏星行",
+    "转乾坤",
+    "轻燕",
+    "返闭惊魂",
+    "连珠",
+    "连缘蛊",
+    "逐云寒蕊",
+    "酒中仙",
+    "铃鹿",
+    "镇山河",
+    "镇星环",
+    "雪满",
+    "雾雨",
+    "青荷",
+    "青霄飞羽",
+    "项王击鼎",
+    "风来吴山",
+    "风蜈献祭",
+    "风袖低昂",
+    "驭虫",
+    "驰风八步",
+    "驾澜",
+    "骋风",
+    "鬼斧神工",
+    "鸟翔碧空",
+    "鸾羽",
+    "鹊踏枝",
+    "龙啸九天",
+    "龙头",
+    "龙葵",
+    "龙葵自苦",
+    "龙醒",
+    "龙骧虎步"
+  ],
+  "universal": [
+    "云生结海",
+    "南风吐月",
+    "圣手织天",
+    "折叶笼花",
+    "探梅",
+    "春泥护花",
+    "笑傲光阴",
+    "舍身",
+    "镇山河",
+    "风袖低昂",
+    "龙葵自苦"
+  ],
+  "byClass": {
+    "万灵": [
+      "应天授命",
+      "汇灵合契",
+      "游雾乘云",
+      "澄神醒梦",
+      "白虹贯日",
+      "结魂缔约",
+      "连珠"
+    ],
+    "丐帮": [
+      "断江流",
+      "烟雨行",
+      "笑醉狂",
+      "酒中仙",
+      "龙啸九天",
+      "龙头",
+      "龙醒"
+    ],
+    "冰心": [
+      "冥泽",
+      "天地低昂",
+      "水榭花盈",
+      "繁音急节",
+      "蝶弄足",
+      "雾雨",
+      "鹊踏枝"
+    ],
+    "刀宗": [
+      "万隙一斩",
+      "定风凝云",
+      "游风飘踪",
+      "灭影追风",
+      "驰风八步"
+    ],
+    "天策": [
+      "任驰骋",
+      "啸如虎",
+      "守如山",
+      "御",
+      "激雷",
+      "疾如风",
+      "破重围",
+      "突"
+    ],
+    "天罗": [
+      "九霄风雷",
+      "千秋万劫",
+      "心无旁骛",
+      "惊鸿游龙",
+      "扬威",
+      "流火飞星",
+      "浮光掠影",
+      "鬼斧神工"
+    ],
+    "太虚剑意": [
+      "凭虚御风",
+      "坐忘无我",
+      "无尤",
+      "生太极",
+      "紫气东来",
+      "转乾坤"
+    ],
+    "奶歌": [
+      "云生结海",
+      "孤影化双",
+      "影护",
+      "捣衣",
+      "疏影横斜",
+      "笑傲光阴",
+      "青霄飞羽"
+    ],
+    "奶毒": [
+      "化蝶",
+      "千蝶吐瑞",
+      "圣手织天",
+      "女娲补天",
+      "展屏",
+      "求凰",
+      "穿蝶化羽",
+      "蛊虫献祭",
+      "蝉蜕",
+      "风蜈献祭"
+    ],
+    "奶秀": [
+      "冥泽",
+      "天地低昂",
+      "朝云暮雪",
+      "水榭花盈",
+      "繁音急节",
+      "蝶弄足",
+      "雾雨",
+      "风袖低昂",
+      "鹊踏枝"
+    ],
+    "奶花": [
+      "大针",
+      "星楼月影",
+      "春泥护花",
+      "毫针",
+      "水月无间",
+      "沃土",
+      "生脉",
+      "笼花",
+      "轻燕"
+    ],
+    "奶药": [
+      "七情和合",
+      "凌然天风",
+      "当归四逆",
+      "绿野蔓生",
+      "自馨",
+      "若木",
+      "逐云寒蕊",
+      "龙葵"
+    ],
+    "惊羽": [
+      "心无旁骛",
+      "惊鸿游龙",
+      "流火飞星",
+      "浮光掠影",
+      "窥影",
+      "鸟翔碧空"
+    ],
+    "无方": [
+      "且待时休",
+      "凌然天风",
+      "千枝绽蕊",
+      "双生",
+      "绿野蔓生",
+      "逐云寒蕊"
+    ],
+    "明教": [
+      "光明相",
+      "微妙风",
+      "日月晦",
+      "暗尘弥散",
+      "贪魔体",
+      "超然"
+    ],
+    "段氏": [
+      "月落参横",
+      "流梨",
+      "经脉循行",
+      "铃鹿",
+      "雪满"
+    ],
+    "毒经": [
+      "化蝶",
+      "寂灭蛊",
+      "忘攸蛊",
+      "蛊影",
+      "蛊虫狂暴",
+      "蛊虫献祭",
+      "连缘蛊",
+      "驭虫"
+    ],
+    "气纯": [
+      "凭虚御风",
+      "坐忘无我",
+      "生太极",
+      "紫气东来",
+      "镇山河"
+    ],
+    "花间": [
+      "南风吐月",
+      "天工甲士",
+      "星楼月影",
+      "春泥护花",
+      "晴昼",
+      "水月无间",
+      "青荷"
+    ],
+    "苍云": [
+      "劫化",
+      "千险",
+      "无惧",
+      "盾墙",
+      "盾壁",
+      "盾立",
+      "血怒"
+    ],
+    "莫问": [
+      "云生结海",
+      "孤影化双",
+      "江逐月天",
+      "流音",
+      "清绝影歌",
+      "疏影横斜",
+      "笑傲光阴",
+      "鸾羽"
+    ],
+    "蓬莱": [
+      "乘龙",
+      "定波砥澜",
+      "浮游天地",
+      "物化天行",
+      "碧海逍遥",
+      "驾澜",
+      "骋风"
+    ],
+    "藏剑": [
+      "云栖松",
+      "剑锋百锻",
+      "啸日",
+      "山岳乘风",
+      "梦泉虎跑",
+      "泉凝月",
+      "莺鸣柳",
+      "风来吴山"
+    ],
+    "衍天": [
+      "神占",
+      "神占·山艮",
+      "神占·水坎",
+      "神遁",
+      "起卦",
+      "踏星行",
+      "返闭惊魂",
+      "镇星环"
+    ],
+    "霸刀": [
+      "上将军印",
+      "四面楚歌",
+      "散流霞",
+      "横断山河",
+      "西楚悲歌",
+      "项王击鼎",
+      "龙骧虎步"
+    ]
+  },
+  "details": [
+    {
+      "name": "七情和合",
+      "icon": "15416.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "奶药"
+      ]
+    },
+    {
+      "name": "万隙一斩",
+      "icon": "28316.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "刀宗"
+      ]
+    },
+    {
+      "name": "上将军印",
+      "icon": "8579.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "霸刀"
+      ]
+    },
+    {
+      "name": "且待时休",
+      "icon": "15410.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "无方"
+      ]
+    },
+    {
+      "name": "乘龙",
+      "icon": "10837.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "蓬莱"
+      ]
+    },
+    {
+      "name": "九霄风雷",
+      "icon": "3193.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "天罗"
+      ]
+    },
+    {
+      "name": "云栖松",
+      "icon": "2364.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "藏剑"
+      ]
+    },
+    {
+      "name": "云生结海",
+      "icon": "7048.png",
+      "tags": [
+        "burst",
+        "major_defense"
+      ],
+      "universal": true,
+      "classes": [
+        "奶歌",
+        "莫问"
+      ]
+    },
+    {
+      "name": "任驰骋",
+      "icon": "640.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "天策"
+      ]
+    },
+    {
+      "name": "光明相",
+      "icon": "3789.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "明教"
+      ]
+    },
+    {
+      "name": "冥泽",
+      "icon": "2955.png",
+      "tags": [
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "冰心",
+        "奶秀"
+      ]
+    },
+    {
+      "name": "凌然天风",
+      "icon": "15405.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶药",
+        "无方"
+      ]
+    },
+    {
+      "name": "凭虚御风",
+      "icon": "621.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "太虚剑意",
+        "气纯"
+      ]
+    },
+    {
+      "name": "剑锋百锻",
+      "icon": "13376.png",
+      "tags": [
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "藏剑"
+      ]
+    },
+    {
+      "name": "劫化",
+      "icon": "6346.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "苍云"
+      ]
+    },
+    {
+      "name": "化蝶",
+      "icon": "2830.png",
+      "tags": [
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "奶毒",
+        "毒经"
+      ]
+    },
+    {
+      "name": "千枝绽蕊",
+      "icon": "16027.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "无方"
+      ]
+    },
+    {
+      "name": "千秋万劫",
+      "icon": "17180.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "天罗"
+      ]
+    },
+    {
+      "name": "千蝶吐瑞",
+      "icon": "2748.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶毒"
+      ]
+    },
+    {
+      "name": "千险",
+      "icon": "6435.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "苍云"
+      ]
+    },
+    {
+      "name": "南风吐月",
+      "icon": "7510.png",
+      "tags": [
+        "invuln"
+      ],
+      "universal": true,
+      "classes": [
+        "花间"
+      ]
+    },
+    {
+      "name": "双生",
+      "icon": "15752.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "无方"
+      ]
+    },
+    {
+      "name": "啸如虎",
+      "icon": "649.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "天策"
+      ]
+    },
+    {
+      "name": "啸日",
+      "icon": "2369.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "藏剑"
+      ]
+    },
+    {
+      "name": "四面楚歌",
+      "icon": "25373.png",
+      "tags": [
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "霸刀"
+      ]
+    },
+    {
+      "name": "圣手织天",
+      "icon": "3028.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": true,
+      "classes": [
+        "奶毒"
+      ]
+    },
+    {
+      "name": "坐忘无我",
+      "icon": "620.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "太虚剑意",
+        "气纯"
+      ]
+    },
+    {
+      "name": "大针",
+      "icon": "14148.png",
+      "tags": [
+        "burst",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "奶花"
+      ]
+    },
+    {
+      "name": "天地低昂",
+      "icon": "1498.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "冰心",
+        "奶秀"
+      ]
+    },
+    {
+      "name": "天工甲士",
+      "icon": "16224.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "花间"
+      ]
+    },
+    {
+      "name": "女娲补天",
+      "icon": "2743.png",
+      "tags": [
+        "burst",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "奶毒"
+      ]
+    },
+    {
+      "name": "孤影化双",
+      "icon": "7052.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶歌",
+        "莫问"
+      ]
+    },
+    {
+      "name": "守如山",
+      "icon": "652.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "天策"
+      ]
+    },
+    {
+      "name": "定波砥澜",
+      "icon": "10759.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "蓬莱"
+      ]
+    },
+    {
+      "name": "定风凝云",
+      "icon": "17696.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "刀宗"
+      ]
+    },
+    {
+      "name": "寂灭蛊",
+      "icon": "17214.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "毒经"
+      ]
+    },
+    {
+      "name": "展屏",
+      "icon": "17709.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "奶毒"
+      ]
+    },
+    {
+      "name": "山岳乘风",
+      "icon": "20066.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "藏剑"
+      ]
+    },
+    {
+      "name": "应天授命",
+      "icon": "19605.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "万灵"
+      ]
+    },
+    {
+      "name": "当归四逆",
+      "icon": "15412.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶药"
+      ]
+    },
+    {
+      "name": "影护",
+      "icon": "7136.png",
+      "tags": [
+        "major_defense",
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "奶歌"
+      ]
+    },
+    {
+      "name": "御",
+      "icon": "1454.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "天策"
+      ]
+    },
+    {
+      "name": "微妙风",
+      "icon": "14107.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "明教"
+      ]
+    },
+    {
+      "name": "心无旁骛",
+      "icon": "3222.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "天罗",
+        "惊羽"
+      ]
+    },
+    {
+      "name": "忘攸蛊",
+      "icon": "17215.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "毒经"
+      ]
+    },
+    {
+      "name": "惊鸿游龙",
+      "icon": "3195.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "天罗",
+        "惊羽"
+      ]
+    },
+    {
+      "name": "扬威",
+      "icon": "3226.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "天罗"
+      ]
+    },
+    {
+      "name": "折叶笼花",
+      "icon": "16602.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": true,
+      "classes": []
+    },
+    {
+      "name": "捣衣",
+      "icon": "7165.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶歌"
+      ]
+    },
+    {
+      "name": "探梅",
+      "icon": "2367.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": true,
+      "classes": []
+    },
+    {
+      "name": "散流霞",
+      "icon": "8576.png",
+      "tags": [
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "霸刀"
+      ]
+    },
+    {
+      "name": "断江流",
+      "icon": "12723.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "丐帮"
+      ]
+    },
+    {
+      "name": "无尤",
+      "icon": "13386.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "太虚剑意"
+      ]
+    },
+    {
+      "name": "无惧",
+      "icon": "6299.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "苍云"
+      ]
+    },
+    {
+      "name": "日月晦",
+      "icon": "16204.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "明教"
+      ]
+    },
+    {
+      "name": "星楼月影",
+      "icon": "1520.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "奶花",
+        "花间"
+      ]
+    },
+    {
+      "name": "春泥护花",
+      "icon": "413.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": true,
+      "classes": [
+        "奶花",
+        "花间"
+      ]
+    },
+    {
+      "name": "晴昼",
+      "icon": "16222.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "花间"
+      ]
+    },
+    {
+      "name": "暗尘弥散",
+      "icon": "3785.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "明教"
+      ]
+    },
+    {
+      "name": "月落参横",
+      "icon": "22809.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "段氏"
+      ]
+    },
+    {
+      "name": "朝云暮雪",
+      "icon": "24986.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "奶秀"
+      ]
+    },
+    {
+      "name": "梦泉虎跑",
+      "icon": "2387.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "藏剑"
+      ]
+    },
+    {
+      "name": "横断山河",
+      "icon": "11907.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "霸刀"
+      ]
+    },
+    {
+      "name": "毫针",
+      "icon": "1521.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "奶花"
+      ]
+    },
+    {
+      "name": "水月无间",
+      "icon": "1522.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶花",
+        "花间"
+      ]
+    },
+    {
+      "name": "水榭花盈",
+      "icon": "902.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "冰心",
+        "奶秀"
+      ]
+    },
+    {
+      "name": "求凰",
+      "icon": "14141.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "奶毒"
+      ]
+    },
+    {
+      "name": "汇灵合契",
+      "icon": "19590.png",
+      "tags": [
+        "burst",
+        "major_defense",
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "万灵"
+      ]
+    },
+    {
+      "name": "江逐月天",
+      "icon": "7060.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "莫问"
+      ]
+    },
+    {
+      "name": "沃土",
+      "icon": "13437.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶花"
+      ]
+    },
+    {
+      "name": "泉凝月",
+      "icon": "2391.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "藏剑"
+      ]
+    },
+    {
+      "name": "流梨",
+      "icon": "24961.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "段氏"
+      ]
+    },
+    {
+      "name": "流火飞星",
+      "icon": "3190.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "天罗",
+        "惊羽"
+      ]
+    },
+    {
+      "name": "流音",
+      "icon": "7136.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "莫问"
+      ]
+    },
+    {
+      "name": "浮光掠影",
+      "icon": "3197.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "天罗",
+        "惊羽"
+      ]
+    },
+    {
+      "name": "浮游天地",
+      "icon": "10631.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "蓬莱"
+      ]
+    },
+    {
+      "name": "清绝影歌",
+      "icon": "7063.png",
+      "tags": [
+        "burst",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "莫问"
+      ]
+    },
+    {
+      "name": "游雾乘云",
+      "icon": "20316.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "万灵"
+      ]
+    },
+    {
+      "name": "游风飘踪",
+      "icon": "17577.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "刀宗"
+      ]
+    },
+    {
+      "name": "澄神醒梦",
+      "icon": "19591.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "万灵"
+      ]
+    },
+    {
+      "name": "激雷",
+      "icon": "635.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "天策"
+      ]
+    },
+    {
+      "name": "灭影追风",
+      "icon": "17576.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "刀宗"
+      ]
+    },
+    {
+      "name": "烟雨行",
+      "icon": "4881.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "丐帮"
+      ]
+    },
+    {
+      "name": "物化天行",
+      "icon": "10764.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "蓬莱"
+      ]
+    },
+    {
+      "name": "生太极",
+      "icon": "1448.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "太虚剑意",
+        "气纯"
+      ]
+    },
+    {
+      "name": "生脉",
+      "icon": "3002.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶花"
+      ]
+    },
+    {
+      "name": "疏影横斜",
+      "icon": "7066.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶歌",
+        "莫问"
+      ]
+    },
+    {
+      "name": "疾如风",
+      "icon": "656.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "天策"
+      ]
+    },
+    {
+      "name": "白虹贯日",
+      "icon": "19598.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "万灵"
+      ]
+    },
+    {
+      "name": "盾墙",
+      "icon": "6336.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "苍云"
+      ]
+    },
+    {
+      "name": "盾壁",
+      "icon": "6334.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "苍云"
+      ]
+    },
+    {
+      "name": "盾立",
+      "icon": "6340.png",
+      "tags": [
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "苍云"
+      ]
+    },
+    {
+      "name": "破重围",
+      "icon": "7506.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "天策"
+      ]
+    },
+    {
+      "name": "碧海逍遥",
+      "icon": "10842.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "蓬莱"
+      ]
+    },
+    {
+      "name": "神占",
+      "icon": "14162.png",
+      "tags": [
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "衍天"
+      ]
+    },
+    {
+      "name": "神占·山艮",
+      "icon": "16228.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "衍天"
+      ]
+    },
+    {
+      "name": "神占·水坎",
+      "icon": "16229.png",
+      "tags": [
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "衍天"
+      ]
+    },
+    {
+      "name": "神遁",
+      "icon": "14052.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "衍天"
+      ]
+    },
+    {
+      "name": "穿蝶化羽",
+      "icon": "19184.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶毒"
+      ]
+    },
+    {
+      "name": "突",
+      "icon": "638.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "天策"
+      ]
+    },
+    {
+      "name": "窥影",
+      "icon": "17177.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "惊羽"
+      ]
+    },
+    {
+      "name": "笑傲光阴",
+      "icon": "7068.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": true,
+      "classes": [
+        "奶歌",
+        "莫问"
+      ]
+    },
+    {
+      "name": "笑醉狂",
+      "icon": "4887.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "丐帮"
+      ]
+    },
+    {
+      "name": "笼花",
+      "icon": "16602.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "奶花"
+      ]
+    },
+    {
+      "name": "紫气东来",
+      "icon": "2933.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "太虚剑意",
+        "气纯"
+      ]
+    },
+    {
+      "name": "繁音急节",
+      "icon": "1502.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "冰心",
+        "奶秀"
+      ]
+    },
+    {
+      "name": "经脉循行",
+      "icon": "22818.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "段氏"
+      ]
+    },
+    {
+      "name": "结魂缔约",
+      "icon": "19595.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "万灵"
+      ]
+    },
+    {
+      "name": "绿野蔓生",
+      "icon": "15423.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶药",
+        "无方"
+      ]
+    },
+    {
+      "name": "自馨",
+      "icon": "15703.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "奶药"
+      ]
+    },
+    {
+      "name": "舍身",
+      "icon": "1352.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": true,
+      "classes": []
+    },
+    {
+      "name": "若木",
+      "icon": "15422.png",
+      "tags": [
+        "burst",
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "奶药"
+      ]
+    },
+    {
+      "name": "莺鸣柳",
+      "icon": "2388.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "藏剑"
+      ]
+    },
+    {
+      "name": "蛊影",
+      "icon": "2777.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "毒经"
+      ]
+    },
+    {
+      "name": "蛊虫狂暴",
+      "icon": "2763.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "毒经"
+      ]
+    },
+    {
+      "name": "蛊虫献祭",
+      "icon": "2762.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶毒",
+        "毒经"
+      ]
+    },
+    {
+      "name": "蝉蜕",
+      "icon": "2806.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶毒"
+      ]
+    },
+    {
+      "name": "蝶弄足",
+      "icon": "915.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "冰心",
+        "奶秀"
+      ]
+    },
+    {
+      "name": "血怒",
+      "icon": "6351.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "苍云"
+      ]
+    },
+    {
+      "name": "西楚悲歌",
+      "icon": "8631.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "霸刀"
+      ]
+    },
+    {
+      "name": "贪魔体",
+      "icon": "4178.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "明教"
+      ]
+    },
+    {
+      "name": "起卦",
+      "icon": "13867.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "衍天"
+      ]
+    },
+    {
+      "name": "超然",
+      "icon": "3849.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "明教"
+      ]
+    },
+    {
+      "name": "踏星行",
+      "icon": "13864.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "衍天"
+      ]
+    },
+    {
+      "name": "转乾坤",
+      "icon": "1452.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "太虚剑意"
+      ]
+    },
+    {
+      "name": "轻燕",
+      "icon": "19180.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "奶花"
+      ]
+    },
+    {
+      "name": "返闭惊魂",
+      "icon": "13873.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "衍天"
+      ]
+    },
+    {
+      "name": "连珠",
+      "icon": "19597.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "万灵"
+      ]
+    },
+    {
+      "name": "连缘蛊",
+      "icon": "14140.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "毒经"
+      ]
+    },
+    {
+      "name": "逐云寒蕊",
+      "icon": "15421.png",
+      "tags": [
+        "cc_immune",
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "奶药",
+        "无方"
+      ]
+    },
+    {
+      "name": "酒中仙",
+      "icon": "4892.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "丐帮"
+      ]
+    },
+    {
+      "name": "铃鹿",
+      "icon": "",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "段氏"
+      ]
+    },
+    {
+      "name": "镇山河",
+      "icon": "1453.png",
+      "tags": [
+        "invuln"
+      ],
+      "universal": true,
+      "classes": [
+        "气纯"
+      ]
+    },
+    {
+      "name": "镇星环",
+      "icon": "18319.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "衍天"
+      ]
+    },
+    {
+      "name": "雪满",
+      "icon": "22808.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "段氏"
+      ]
+    },
+    {
+      "name": "雾雨",
+      "icon": "1504.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "冰心",
+        "奶秀"
+      ]
+    },
+    {
+      "name": "青荷",
+      "icon": "3001.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "花间"
+      ]
+    },
+    {
+      "name": "青霄飞羽",
+      "icon": "7078.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶歌"
+      ]
+    },
+    {
+      "name": "项王击鼎",
+      "icon": "8411.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "霸刀"
+      ]
+    },
+    {
+      "name": "风来吴山",
+      "icon": "2375.png",
+      "tags": [
+        "burst",
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "藏剑"
+      ]
+    },
+    {
+      "name": "风蜈献祭",
+      "icon": "2780.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "奶毒"
+      ]
+    },
+    {
+      "name": "风袖低昂",
+      "icon": "1507.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": true,
+      "classes": [
+        "奶秀"
+      ]
+    },
+    {
+      "name": "驭虫",
+      "icon": "18316.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "毒经"
+      ]
+    },
+    {
+      "name": "驰风八步",
+      "icon": "17578.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "刀宗"
+      ]
+    },
+    {
+      "name": "驾澜",
+      "icon": "16207.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "蓬莱"
+      ]
+    },
+    {
+      "name": "骋风",
+      "icon": "10769.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "蓬莱"
+      ]
+    },
+    {
+      "name": "鬼斧神工",
+      "icon": "3193.png",
+      "tags": [
+        "invuln"
+      ],
+      "universal": false,
+      "classes": [
+        "天罗"
+      ]
+    },
+    {
+      "name": "鸟翔碧空",
+      "icon": "3201.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "惊羽"
+      ]
+    },
+    {
+      "name": "鸾羽",
+      "icon": "7078.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "莫问"
+      ]
+    },
+    {
+      "name": "鹊踏枝",
+      "icon": "912.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "冰心",
+        "奶秀"
+      ]
+    },
+    {
+      "name": "龙啸九天",
+      "icon": "4895.png",
+      "tags": [
+        "cc_immune",
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "丐帮"
+      ]
+    },
+    {
+      "name": "龙头",
+      "icon": "4889.png",
+      "tags": [
+        "burst"
+      ],
+      "universal": false,
+      "classes": [
+        "丐帮"
+      ]
+    },
+    {
+      "name": "龙葵",
+      "icon": "15413.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "奶药"
+      ]
+    },
+    {
+      "name": "龙葵自苦",
+      "icon": "15413.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": true,
+      "classes": []
+    },
+    {
+      "name": "龙醒",
+      "icon": "14091.png",
+      "tags": [
+        "major_defense"
+      ],
+      "universal": false,
+      "classes": [
+        "丐帮"
+      ]
+    },
+    {
+      "name": "龙骧虎步",
+      "icon": "8582.png",
+      "tags": [
+        "cc_immune"
+      ],
+      "universal": false,
+      "classes": [
+        "霸刀"
+      ]
+    }
+  ]
+}

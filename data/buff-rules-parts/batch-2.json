@@ -1,0 +1,219 @@
+{
+  "刀宗": {
+    "skills": {
+      "游风飘踪": {
+        "role": "stun_break",
+        "default_cd": 35,
+        "default_charges": 2,
+        "trigger_buffs": ["游风飘踪"],
+        "blind_spot": false
+      },
+      "灭影追风": {
+        "role": "burst",
+        "default_cd": 20,
+        "default_charges": 1,
+        "trigger_buffs": ["灭影追风"],
+        "blind_spot": false
+      },
+      "万隙一斩": {
+        "role": "burst",
+        "default_cd": 25,
+        "default_charges": 1,
+        "trigger_buffs": ["万隙一斩"],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "游风飘踪": { "icon": "17577.png", "tags": ["cc_immune"], "inferred_skill": "游风飘踪" },
+      "定风凝云": { "icon": "17696.png", "tags": ["cc_immune", "major_defense"] },
+      "灭影追风": { "icon": "17576.png", "tags": ["burst"], "inferred_skill": "灭影追风" },
+      "驰风八步": { "icon": "17578.png", "tags": ["cc_immune"] },
+      "万隙一斩": { "icon": "28316.png", "tags": ["burst"], "inferred_skill": "万隙一斩" }
+    },
+    "talent_overrides": {}
+  },
+  "明教": {
+    "skills": {
+      "如意法": {
+        "role": "stun_break",
+        "default_cd": 60,
+        "default_charges": 1,
+        "trigger_buffs": ["超然"],
+        "blind_spot": false
+      },
+      "贪魔体": {
+        "role": "defense",
+        "default_cd": 55,
+        "default_charges": 2,
+        "trigger_buffs": ["贪魔体"],
+        "blind_spot": false
+      },
+      "暗尘弥散": {
+        "role": "defense",
+        "default_cd": 35,
+        "default_charges": 1,
+        "trigger_buffs": ["暗尘弥散"],
+        "blind_spot": false
+      },
+      "光明相": {
+        "role": "burst",
+        "default_cd": 95,
+        "default_charges": 1,
+        "trigger_buffs": ["光明相"],
+        "blind_spot": false
+      },
+      "日月晦": {
+        "role": "burst",
+        "default_cd": 30,
+        "default_charges": 1,
+        "trigger_buffs": ["日月晦"],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "超然": { "icon": "3849.png", "tags": ["cc_immune"], "inferred_skill": "如意法" },
+      "贪魔体": { "icon": "4178.png", "tags": ["cc_immune", "major_defense"], "inferred_skill": "贪魔体" },
+      "暗尘弥散": { "icon": "3785.png", "tags": ["cc_immune"], "inferred_skill": "暗尘弥散" },
+      "光明相": { "icon": "3789.png", "tags": ["burst"], "inferred_skill": "光明相" },
+      "日月晦": { "icon": "16204.png", "tags": ["burst"], "inferred_skill": "日月晦" },
+      "微妙风": { "icon": "14107.png", "tags": ["cc_immune", "major_defense"] }
+    },
+    "talent_overrides": {
+      "清净众生": { "skill": "暗尘弥散", "cd_delta": -5, "charges_delta": 0 },
+      "冥月渡心": { "skill": "暗尘弥散", "cd_delta": 15, "charges_delta": 0 },
+      "贪魔伐罪": { "skill": "贪魔体", "cd_delta": -10, "charges_delta": 0 }
+    }
+  },
+  "丐帮": {
+    "skills": {
+      "断江流": {
+        "role": "defense",
+        "default_cd": 16,
+        "default_charges": 2,
+        "trigger_buffs": ["断江流"],
+        "blind_spot": false
+      },
+      "笑醉狂": {
+        "role": "stun_break",
+        "default_cd": 33,
+        "default_charges": 1,
+        "trigger_buffs": ["笑醉狂"],
+        "blind_spot": false
+      },
+      "龙啸九天": {
+        "role": "stun_break",
+        "default_cd": 36,
+        "default_charges": 1,
+        "trigger_buffs": ["龙啸九天"],
+        "blind_spot": false
+      },
+      "酒中仙": {
+        "role": "burst",
+        "default_cd": 35,
+        "default_charges": 1,
+        "trigger_buffs": ["酒中仙"],
+        "blind_spot": false
+      },
+      "亢龙有悔": {
+        "role": "burst",
+        "default_cd": 1,
+        "default_charges": 1,
+        "trigger_buffs": ["龙头"],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "断江流": { "icon": "12723.png", "tags": ["cc_immune"], "inferred_skill": "断江流" },
+      "笑醉狂": { "icon": "4887.png", "tags": ["cc_immune", "major_defense"], "inferred_skill": "笑醉狂" },
+      "龙啸九天": { "icon": "4895.png", "tags": ["cc_immune", "major_defense"], "inferred_skill": "龙啸九天" },
+      "烟雨行": { "icon": "4881.png", "tags": ["cc_immune"] },
+      "酒中仙": { "icon": "4892.png", "tags": ["burst"], "inferred_skill": "酒中仙" },
+      "龙头": { "icon": "4889.png", "tags": ["burst"], "inferred_skill": "亢龙有悔" },
+      "龙醒": { "icon": "14091.png", "tags": ["major_defense"] }
+    },
+    "talent_overrides": {
+      "酣饮": { "skill": "笑醉狂", "cd_delta": 42, "charges_delta": 0 }
+    }
+  },
+  "蓬莱": {
+    "skills": {
+      "浮游天地": {
+        "role": "defense",
+        "default_cd": 17,
+        "default_charges": 1,
+        "trigger_buffs": ["浮游天地"],
+        "blind_spot": false
+      },
+      "物化天行": {
+        "role": "defense",
+        "default_cd": 12,
+        "default_charges": 2,
+        "trigger_buffs": ["物化天行"],
+        "blind_spot": false
+      },
+      "驭羽骋风": {
+        "role": "stun_break",
+        "default_cd": 40,
+        "default_charges": 1,
+        "trigger_buffs": ["骋风"],
+        "blind_spot": false
+      },
+      "碧海逍遥": {
+        "role": "burst",
+        "default_cd": 30,
+        "default_charges": 1,
+        "trigger_buffs": ["碧海逍遥"],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "浮游天地": { "icon": "10631.png", "tags": ["cc_immune"], "inferred_skill": "浮游天地" },
+      "骋风": { "icon": "10769.png", "tags": ["cc_immune"], "inferred_skill": "驭羽骋风" },
+      "物化天行": { "icon": "10764.png", "tags": ["cc_immune"], "inferred_skill": "物化天行" },
+      "乘龙": { "icon": "10837.png", "tags": ["cc_immune"] },
+      "定波砥澜": { "icon": "10759.png", "tags": ["cc_immune", "major_defense"] },
+      "驾澜": { "icon": "16207.png", "tags": ["major_defense"] },
+      "碧海逍遥": { "icon": "10842.png", "tags": ["burst"], "inferred_skill": "碧海逍遥" }
+    },
+    "talent_overrides": {
+      "藏锋": { "skill": "浮游天地", "cd_delta": 3, "charges_delta": 1 },
+      "横绝": { "skill": "驭羽骋风", "cd_delta": -3, "charges_delta": 0 },
+      "冯夷": { "skill": "物化天行", "cd_delta": 0, "charges_delta": 1 }
+    }
+  },
+  "气纯": {
+    "skills": {
+      "凭虚御风": {
+        "role": "stun_break",
+        "default_cd": 40,
+        "default_charges": 1,
+        "trigger_buffs": ["凭虚御风"],
+        "blind_spot": false
+      },
+      "镇山河": {
+        "role": "stun_break",
+        "default_cd": 240,
+        "default_charges": 1,
+        "trigger_buffs": ["镇山河"],
+        "blind_spot": false
+      },
+      "紫气东来": {
+        "role": "burst",
+        "default_cd": 60,
+        "default_charges": 1,
+        "trigger_buffs": ["紫气东来"],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "凭虚御风": { "icon": "621.png", "tags": ["major_defense"], "inferred_skill": "凭虚御风" },
+      "镇山河": { "icon": "1453.png", "tags": ["invuln"], "inferred_skill": "镇山河" },
+      "生太极": { "icon": "1448.png", "tags": ["cc_immune"] },
+      "坐忘无我": { "icon": "620.png", "tags": ["major_defense"] },
+      "紫气东来": { "icon": "2933.png", "tags": ["burst"], "inferred_skill": "紫气东来" }
+    },
+    "talent_overrides": {
+      "霜寒": { "skill": "镇山河", "cd_delta": -120, "charges_delta": 0 }
+    }
+  }
+}

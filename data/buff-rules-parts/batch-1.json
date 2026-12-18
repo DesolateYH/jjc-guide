@@ -1,0 +1,199 @@
+{
+  "藏剑": {
+    "skills": {
+      "啸日": {
+        "role": "stun_break",
+        "default_cd": 24,
+        "default_charges": 2,
+        "trigger_buffs": ["啸日"],
+        "blind_spot": false
+      },
+      "莺鸣柳": {
+        "role": "burst",
+        "default_cd": 90,
+        "default_charges": 1,
+        "trigger_buffs": ["莺鸣柳"],
+        "blind_spot": false
+      },
+      "风来吴山": {
+        "role": "burst",
+        "default_cd": 90,
+        "default_charges": 1,
+        "trigger_buffs": ["风来吴山"],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "莺鸣柳": { "icon": "2388.png", "tags": ["burst"], "inferred_skill": "莺鸣柳" },
+      "风来吴山": { "icon": "2375.png", "tags": ["burst", "cc_immune"], "inferred_skill": "风来吴山" },
+      "啸日": { "icon": "2369.png", "tags": ["cc_immune"], "inferred_skill": "啸日" },
+      "泉凝月": { "icon": "2391.png", "tags": ["major_defense"] },
+      "云栖松": { "icon": "2364.png", "tags": ["major_defense"] },
+      "梦泉虎跑": { "icon": "2387.png", "tags": ["cc_immune"] },
+      "山岳乘风": { "icon": "20066.png", "tags": ["major_defense"] },
+      "剑锋百锻": { "icon": "13376.png", "tags": ["invuln"] }
+    },
+    "talent_overrides": {
+      "山色": { "skill": "风来吴山", "cd_delta": -20, "charges_delta": 1 }
+    }
+  },
+  "天策": {
+    "skills": {
+      "疾如风": {
+        "role": "stun_break",
+        "default_cd": 42,
+        "default_charges": 1,
+        "trigger_buffs": ["疾如风"],
+        "blind_spot": false
+      },
+      "任驰骋": {
+        "role": "burst",
+        "default_cd": 40,
+        "default_charges": 2,
+        "trigger_buffs": ["任驰骋"],
+        "blind_spot": false
+      },
+      "破重围": {
+        "role": "burst",
+        "default_cd": 30,
+        "default_charges": 1,
+        "trigger_buffs": ["破重围"],
+        "blind_spot": false
+      },
+      "撼如雷": {
+        "role": "burst",
+        "default_cd": 30,
+        "default_charges": 1,
+        "trigger_buffs": ["激雷"],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "疾如风": { "icon": "656.png", "tags": ["burst", "cc_immune"], "inferred_skill": "疾如风" },
+      "任驰骋": { "icon": "640.png", "tags": ["burst", "cc_immune"], "inferred_skill": "任驰骋" },
+      "突": { "icon": "638.png", "tags": ["cc_immune"] },
+      "御": { "icon": "1454.png", "tags": ["cc_immune", "major_defense"] },
+      "守如山": { "icon": "652.png", "tags": ["major_defense"] },
+      "啸如虎": { "icon": "649.png", "tags": ["major_defense"] },
+      "激雷": { "icon": "635.png", "tags": ["burst"], "inferred_skill": "撼如雷" },
+      "破重围": { "icon": "7506.png", "tags": ["burst", "cc_immune"], "inferred_skill": "破重围" }
+    },
+    "talent_overrides": {
+      "泾威": { "skill": "疾如风", "cd_delta": -5, "charges_delta": 1 }
+    }
+  },
+  "霸刀": {
+    "skills": {
+      "散流霞": {
+        "role": "stun_break",
+        "default_cd": 45,
+        "default_charges": 2,
+        "trigger_buffs": ["散流霞"],
+        "blind_spot": false
+      },
+      "封渊震煞": {
+        "role": "stun_break",
+        "default_cd": 45,
+        "default_charges": 2,
+        "trigger_buffs": [],
+        "blind_spot": true
+      },
+      "西楚悲歌": {
+        "role": "burst",
+        "default_cd": 30,
+        "default_charges": 1,
+        "trigger_buffs": ["西楚悲歌"],
+        "blind_spot": false
+      },
+      "项王击鼎": {
+        "role": "burst",
+        "default_cd": 1,
+        "default_charges": 1,
+        "trigger_buffs": ["项王击鼎"],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "散流霞": { "icon": "8576.png", "tags": ["invuln"], "inferred_skill": "散流霞" },
+      "西楚悲歌": { "icon": "8631.png", "tags": ["burst", "cc_immune"], "inferred_skill": "西楚悲歌" },
+      "项王击鼎": { "icon": "8411.png", "tags": ["burst", "cc_immune"], "inferred_skill": "项王击鼎" },
+      "上将军印": { "icon": "8579.png", "tags": ["cc_immune", "major_defense"] },
+      "横断山河": { "icon": "11907.png", "tags": ["cc_immune"] },
+      "龙骧虎步": { "icon": "8582.png", "tags": ["cc_immune"] },
+      "四面楚歌": { "icon": "25373.png", "tags": ["invuln"] }
+    },
+    "talent_overrides": {
+      "秋瑟": { "skill": "散流霞", "cd_delta": 10, "charges_delta": 0 },
+      "疏狂": { "skill": "西楚悲歌", "cd_delta": 10, "charges_delta": 1 }
+    }
+  },
+  "太虚剑意": {
+    "skills": {
+      "转乾坤": {
+        "role": "stun_break",
+        "default_cd": 100,
+        "default_charges": 1,
+        "trigger_buffs": ["转乾坤"],
+        "blind_spot": false
+      },
+      "凭虚御风": {
+        "role": "stun_break",
+        "default_cd": 30,
+        "default_charges": 1,
+        "trigger_buffs": ["凭虚御风"],
+        "blind_spot": false
+      },
+      "紫气东来": {
+        "role": "burst",
+        "default_cd": 60,
+        "default_charges": 1,
+        "trigger_buffs": ["紫气东来"],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "转乾坤": { "icon": "1452.png", "tags": ["cc_immune", "major_defense"], "inferred_skill": "转乾坤" },
+      "凭虚御风": { "icon": "621.png", "tags": ["major_defense"], "inferred_skill": "凭虚御风" },
+      "生太极": { "icon": "1448.png", "tags": ["cc_immune"] },
+      "坐忘无我": { "icon": "620.png", "tags": ["major_defense"] },
+      "紫气东来": { "icon": "2933.png", "tags": ["burst"], "inferred_skill": "紫气东来" },
+      "无尤": { "icon": "13386.png", "tags": ["cc_immune"] }
+    },
+    "talent_overrides": {}
+  },
+  "苍云": {
+    "skills": {
+      "无惧": {
+        "role": "stun_break",
+        "default_cd": 30,
+        "default_charges": 1,
+        "trigger_buffs": ["无惧"],
+        "blind_spot": false
+      },
+      "绝刀": {
+        "role": "burst",
+        "default_cd": 10,
+        "default_charges": 1,
+        "trigger_buffs": [],
+        "blind_spot": false
+      },
+      "断马摧城": {
+        "role": "burst",
+        "default_cd": 24,
+        "default_charges": 1,
+        "trigger_buffs": [],
+        "blind_spot": false
+      }
+    },
+    "buffs": {
+      "无惧": { "icon": "6299.png", "tags": ["cc_immune", "major_defense"], "inferred_skill": "无惧" },
+      "盾墙": { "icon": "6336.png", "tags": ["cc_immune", "major_defense"] },
+      "盾立": { "icon": "6340.png", "tags": ["invuln"] },
+      "盾壁": { "icon": "6334.png", "tags": ["major_defense"] },
+      "血怒": { "icon": "6351.png", "tags": ["cc_immune"] },
+      "劫化": { "icon": "6346.png", "tags": ["cc_immune"] },
+      "千险": { "icon": "6435.png", "tags": ["cc_immune"] }
+    },
+    "talent_overrides": {}
+  }
+}
