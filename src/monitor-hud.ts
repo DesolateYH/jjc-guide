@@ -75,7 +75,7 @@ export type MonitorHudProps = {
   lineupEnemies?: string[];
   /** 打开整屏「框选校准」覆盖层（由宿主提供入口）。 */
   onOpenBoxCalibration?: () => void | Promise<void>;
-  /** 调节语音音量（0.0 ~ 1.0；commit=true 时松手持久化）。 */
+  /** 调节语音音量（0.0 ~ 2.0；commit=true 时松手持久化）。 */
   onChangeVolume?: (volume: number, commit: boolean) => void | Promise<void>;
   /** 为某个标点槽位手动指定/清除心法（空串表示自动跟随阵容）。 */
   onChangeRowClass?: (slot: number, className: string) => void | Promise<void>;
@@ -728,7 +728,7 @@ const HUD_STYLE = `
   cursor: pointer;
 }
 .jmh-volume-val {
-  min-width: 30px;
+  min-width: 34px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: #dce4f0;
@@ -804,9 +804,9 @@ function shellHtml(): string {
     <button type="button" class="jmh-btn" data-action="test-voice" title="试听一条语音播报">试听</button>
     <button type="button" class="jmh-btn jmh-btn-box-cal" data-action="open-box-calibration" title="在屏幕截图上框选 Buff 行与标点槽">框选校准</button>
   </div>
-  <div class="jmh-volume-bar" title="调节语音播报音量">
+  <div class="jmh-volume-bar" title="调节语音播报音量（0% ~ 200%）">
     <span class="jmh-volume-icon" aria-hidden="true">🔊</span>
-    <input type="range" class="jmh-volume-slider" data-role="volume-slider" min="0" max="100" step="5" value="100" aria-label="语音音量" />
+    <input type="range" class="jmh-volume-slider" data-role="volume-slider" min="0" max="200" step="5" value="100" aria-label="语音音量" />
     <span class="jmh-volume-val" data-role="volume-val">100%</span>
   </div>
   <div class="jmh-body" data-role="body">
@@ -964,7 +964,7 @@ function syncHud(state: HudState): void {
   const volVal = root.querySelector<HTMLElement>('[data-role="volume-val"]');
   const rawVol = state.props.config?.volume;
   const volPct = Math.round(
-    Math.max(0, Math.min(1, Number.isFinite(rawVol) ? Number(rawVol) : 1)) * 100
+    Math.max(0, Math.min(2, Number.isFinite(rawVol) ? Number(rawVol) : 1)) * 100
   );
   if (volSlider && document.activeElement !== volSlider) {
     volSlider.value = String(volPct);
@@ -1132,7 +1132,7 @@ function bindRoot(container: HTMLElement, root: HTMLElement): void {
     if (!(target instanceof HTMLInputElement) || target.dataset.role !== "volume-slider") return;
     const state = hudStates.get(container);
     if (!state) return;
-    const pct = Math.max(0, Math.min(100, Math.round(Number(target.value) || 0)));
+    const pct = Math.max(0, Math.min(200, Math.round(Number(target.value) || 0)));
     const valEl = root.querySelector<HTMLElement>('[data-role="volume-val"]');
     if (valEl) valEl.textContent = `${pct}%`;
     void state.props.onChangeVolume?.(pct / 100, false);
@@ -1142,7 +1142,7 @@ function bindRoot(container: HTMLElement, root: HTMLElement): void {
     const state = hudStates.get(container);
     if (!state) return;
     if (target instanceof HTMLInputElement && target.dataset.role === "volume-slider") {
-      const pct = Math.max(0, Math.min(100, Math.round(Number(target.value) || 0)));
+      const pct = Math.max(0, Math.min(200, Math.round(Number(target.value) || 0)));
       void state.props.onChangeVolume?.(pct / 100, true);
       return;
     }

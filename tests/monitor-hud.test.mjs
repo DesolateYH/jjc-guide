@@ -13,6 +13,7 @@ import {
   summarizeMonitorHeader,
   visibleMonitorSlots,
 } from "../src/monitor-hud.ts";
+import { MAX_VOICE_VOLUME, getVoiceVolume, setVoiceVolume } from "../src/voice-player.ts";
 
 function skill(overrides = {}) {
   return {
@@ -419,4 +420,20 @@ test("buildMonitorRows 冷却中的爆发 CD 与无数据解控回退", () => {
   assert.equal(rows[0].stunBreakCdText, "—");
   assert.equal(rows[0].stunBreakCdState, "unknown");
   assert.equal(rows[0].catchable, false);
+});
+
+test("setVoiceVolume 支持 0~2.0（0%~200%）区间并钳制越界值", () => {
+  assert.equal(MAX_VOICE_VOLUME, 2.0);
+  setVoiceVolume(1.5);
+  assert.equal(getVoiceVolume(), 1.5);
+  setVoiceVolume(2.0);
+  assert.equal(getVoiceVolume(), 2.0);
+  setVoiceVolume(2.8);
+  assert.equal(getVoiceVolume(), 2.0);
+  setVoiceVolume(-0.5);
+  assert.equal(getVoiceVolume(), 0);
+  setVoiceVolume(Number.NaN);
+  assert.equal(getVoiceVolume(), 0);
+  setVoiceVolume(1.0);
+  assert.equal(getVoiceVolume(), 1.0);
 });

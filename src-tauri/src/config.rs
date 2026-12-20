@@ -180,7 +180,7 @@ pub struct BuffMonitorConfig {
     /// 每一行手动指定的心法名（如 ["天策", "冰心", "刀宗"]；为空时自动跟随阵容槽位）。
     #[serde(default)]
     pub row_classes: Vec<String>,
-    /// 语音播报音量（0.0..=1.0，默认 1.0）。
+    /// 语音播报音量（0.0..=2.0，默认 1.0）。
     #[serde(default = "default_monitor_volume")]
     pub volume: f32,
 }

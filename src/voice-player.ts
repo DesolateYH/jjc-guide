@@ -9,15 +9,18 @@ export type VoiceAudioPayload = {
 /** 保持 1.0 原速播放（由 SAPI 原生高语速切片提速），避免 Web Audio 重采样产生高频电流声。 */
 const VOICE_PLAYBACK_RATE = 1.0;
 
+/** 允许的最大语音增益（2.0 = 200%）。 */
+export const MAX_VOICE_VOLUME = 2.0;
+
 let audioCtx: AudioContext | null = null;
 let currentVolume = 1.0;
 const queue: VoiceAudioPayload[] = [];
 let playing = false;
 
-/** 设置语音播报音量（0.0 ~ 1.0）。 */
+/** 设置语音播报音量（0.0 ~ 2.0，超 1.0 时通过 Web Audio GainNode 增益放大）。 */
 export function setVoiceVolume(volume: number): void {
   if (!Number.isFinite(volume)) return;
-  currentVolume = Math.max(0, Math.min(1, volume));
+  currentVolume = Math.max(0, Math.min(MAX_VOICE_VOLUME, volume));
 }
 
 export function getVoiceVolume(): number {
@@ -59,7 +62,19 @@ async function playWithAudioContext(b64: string): Promise<void> {
     const gain = ctx.createGain();
     gain.gain.value = currentVolume;
     src.connect(gain);
-    gain.connect(ctx.destination);
+    if (currentVolume > 1) {
+      // 超 100% 增益时加一层软限幅器，避免峰值削波爆音。
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -1;
+      limiter.knee.value = 3;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.001;
+      limiter.release.value = 0.05;
+      gain.connect(limiter);
+      limiter.connect(ctx.destination);
+    } else {
+      gain.connect(ctx.destination);
+    }
     src.onended = () => resolve();
     src.start(0);
   });
@@ -69,7 +84,8 @@ async function playWithHtmlAudio(b64: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const audio = new Audio(`data:audio/wav;base64,${b64}`);
     audio.playbackRate = VOICE_PLAYBACK_RATE;
-    audio.volume = currentVolume;
+    // HTMLAudioElement.volume 仅接受 0.0 ~ 1.0，回退路径做上限钳制以免抛 IndexSizeError。
+    audio.volume = Math.min(1, currentVolume);
     audio.onended = () => resolve();
     audio.onerror = () => reject(new Error("HTMLAudio playback failed"));
     const p = audio.play();
